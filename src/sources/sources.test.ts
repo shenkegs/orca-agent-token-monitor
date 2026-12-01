@@ -1,16 +1,33 @@
 // Unit tests for the native session sources: real fixture files and fixture SQLite
 // databases, no Orca host involved.
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { assert, test } from 'orca/testing'
 import { ompModelUsage, ompSessions, ompSteps } from './omp'
+import { orcaSessionIdentities } from './orca'
 import { opencodeSessions, opencodeSteps } from './opencode'
 import { piSessions, piSteps } from './pi'
 
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), 'atm-sources-'))
+}
+
+function writeOrcaDb(
+  dbPath: string,
+  records: readonly { sessionId: string; recordJson: string }[]
+): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    db.exec('CREATE TABLE agent_session_records (session_id TEXT PRIMARY KEY, record_json TEXT NOT NULL)')
+    const insert = db.prepare('INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)')
+    for (const record of records) {
+      insert.run(record.sessionId, record.recordJson)
+    }
+  } finally {
+    db.close()
+  }
 }
 
 test('pi: sums per-message usage from a transcript', async () => {
@@ -385,6 +402,118 @@ test('omp: a session outside the newest transcripts is still read when named', a
     const found = rows.find((row) => row.sessionId === target)
     assert.ok(found !== undefined, 'the named session is read even when it is old')
     assert.equal(found?.outputTokens, 5)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('orca: maps Orca session ids to native agent ids', async () => {
+  const dir = tempDir()
+  try {
+    const dbPath = join(dir, 'agent-session-domain.db')
+    const piPath =
+      'C:\\Users\\demo\\.pi\\agent\\sessions\\--P--Work--\\2026-12-01T00-00-00-000Z_11111111-1111-4111-8111-111111111111.jsonl'
+    writeOrcaDb(dbPath, [
+      {
+        sessionId: 'orca-pi',
+        recordJson: JSON.stringify({
+          provider: 'pi',
+          providerHandleChain: [{ handle: { nativeId: piPath } }]
+        })
+      },
+      {
+        sessionId: 'orca-opencode',
+        recordJson: JSON.stringify({
+          provider: 'opencode2',
+          providerHandleChain: [{ handle: { nativeId: 'ses_demo' } }]
+        })
+      },
+      {
+        sessionId: 'orca-omp',
+        recordJson: JSON.stringify({
+          provider: 'omp',
+          providerHandleChain: [{ handle: { sessionId: '22222222-2222-4222-8222-222222222222' } }]
+        })
+      },
+      {
+        sessionId: 'not-requested',
+        recordJson: JSON.stringify({
+          provider: 'pi',
+          providerHandleChain: [{ handle: { nativeId: piPath } }]
+        })
+      }
+    ])
+
+    const rows = await orcaSessionIdentities(dbPath, ['orca-pi', 'orca-opencode', 'orca-omp'])
+    assert.equal(rows.length, 3)
+    const pi = rows.find((row) => row.sessionId === 'orca-pi')
+    assert.equal(pi?.agent, 'pi')
+    assert.equal(pi?.nativeId, '11111111-1111-4111-8111-111111111111')
+    const opencode = rows.find((row) => row.sessionId === 'orca-opencode')
+    assert.equal(opencode?.agent, 'opencode')
+    assert.equal(opencode?.nativeId, 'ses_demo')
+    const omp = rows.find((row) => row.sessionId === 'orca-omp')
+    assert.equal(omp?.agent, 'omp')
+    assert.equal(omp?.nativeId, '22222222-2222-4222-8222-222222222222')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('orca: skips malformed records and missing native ids', async () => {
+  const dir = tempDir()
+  try {
+    const dbPath = join(dir, 'agent-session-domain.db')
+    writeOrcaDb(dbPath, [
+      { sessionId: 'bad-json', recordJson: '{' },
+      { sessionId: 'null-handle', recordJson: JSON.stringify({ provider: 'pi', providerHandleChain: [{ handle: null }] }) },
+      { sessionId: 'empty-handle', recordJson: JSON.stringify({ provider: 'pi', providerHandleChain: [{ handle: { nativeId: '' } }] }) },
+      { sessionId: 'no-chain', recordJson: JSON.stringify({ provider: 'pi', providerHandleChain: [] }) }
+    ])
+
+    assert.deepEqual(
+      await orcaSessionIdentities(dbPath, ['bad-json', 'null-handle', 'empty-handle', 'no-chain']),
+      []
+    )
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('orca: missing database or table is an empty source', async () => {
+  const dir = tempDir()
+  try {
+    assert.deepEqual(await orcaSessionIdentities(null, ['orca-pi']), [])
+    assert.deepEqual(await orcaSessionIdentities(join(dir, 'missing.db'), ['orca-pi']), [])
+    const dbPath = join(dir, 'empty.db')
+    const db = new DatabaseSync(dbPath)
+    db.close()
+    assert.deepEqual(await orcaSessionIdentities(dbPath, ['orca-pi']), [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('pi: a session outside the newest transcripts is still read when named', async () => {
+  const dir = tempDir()
+  try {
+    const folder = join(dir, '--P--My_Workspace-demo--')
+    mkdirSync(folder, { recursive: true })
+    const target = '11111111-1111-4111-8111-111111111111'
+    const start = Date.parse('2026-11-01T00:00:00.000Z')
+    for (let index = 0; index < 41; index += 1) {
+      const id = index === 0 ? target : `33333333-3333-4333-8333-${String(index).padStart(12, '0')}`
+      const path = join(folder, `2026-11-01T00-00-00-000Z_${id}.jsonl`)
+      writeFileSync(path, JSON.stringify({ type: 'session', version: 3, id }))
+      const at = new Date(start + index * 1000)
+      utimesSync(path, at, at)
+    }
+
+    const newest = await piSessions(dir)
+    assert.equal(newest.length, 40)
+    assert.equal(newest.some((row) => row.sessionId === target), false)
+    const named = await piSessions(dir, [target])
+    assert.equal(named.some((row) => row.sessionId === target), true)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

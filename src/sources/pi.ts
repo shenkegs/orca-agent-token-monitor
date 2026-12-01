@@ -179,9 +179,12 @@ export async function piSessions(
   // The newest transcripts only: an older one can still be the one the person is looking at,
   // so the ones Orca names are read again, whatever their age.
   const wanted = new Set(extraIds)
-  const keep = files.filter(
-    (file, index) => index < MAX_FILES || wanted.has(file.path.split(/[\\/]/).pop()?.replace(/\.jsonl$/i, '') ?? '')
-  )
+  const keep = files.filter((file, index) => {
+    if (index < MAX_FILES) return true
+    const stem = file.path.split(/[\\/]/).pop()?.replace(/\.jsonl$/i, '') ?? ''
+    const id = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(stem)?.[1]
+    return wanted.has(stem) || (id !== undefined && wanted.has(id))
+  })
   for (const file of keep) {
     live.add(file.path)
     const cached = cache.get(file.path)
