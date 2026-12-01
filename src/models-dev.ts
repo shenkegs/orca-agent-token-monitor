@@ -216,20 +216,24 @@ export function parsePriceBookSnapshot(value: unknown): PriceBookSnapshot | null
   if (Object.keys(value.models).length === 0) {
     return null
   }
-  const models: Record<string, Prices> = {}
+  const entries: Array<[string, Prices]> = []
   for (const [id, rates] of Object.entries(value.models)) {
     if (!isPrices(rates)) {
       return null
     }
-    models[id] = rates
+    entries.push([id, rates])
+  }
+  const models = Object.fromEntries(entries)
+  if (Object.keys(models).length === 0) {
+    return null
   }
   for (const [family, key] of Object.entries(value.families)) {
-    if (models[key] === undefined) {
+    if (!Object.prototype.hasOwnProperty.call(models, key)) {
       return null
     }
   }
   for (const [id, key] of Object.entries(value.bare)) {
-    if (models[key] === undefined) {
+    if (!Object.prototype.hasOwnProperty.call(models, key)) {
       return null
     }
   }

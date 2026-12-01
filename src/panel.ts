@@ -26,6 +26,7 @@ import {
 import { PRICE_SNAPSHOT_KEY, parsePriceBookSnapshot, type PriceBookSnapshot } from './models-dev'
 import {
   priceBookSummary,
+  priceCoverageNote,
   priceSnapshotSummary,
   priceSyncButtonLabel,
   priceSyncErrorText,
@@ -291,11 +292,7 @@ function pricingSummaryHtml(snapshot: MonitorSnapshot | null): string {
   const usage = snapshot?.focused?.modelUsage ?? []
   const value = apiValue(usage.length > 0 ? usage : steps, overrides, officialBook)
   const billed = snapshot?.focused?.cost ?? null
-  const missing = value.missing.length
-  const note =
-    missing > 0
-      ? `${missing} model${missing === 1 ? '' : 's'} without a published rate, so the value is a floor`
-      : 'every model has a rate'
+  const note = priceCoverageNote(value.missing.length)
   return `<div class="atm-block-head">
           <span>Pricing</span>
           <span class="atm-block-meta" id="atm-price-source">official list prices · ${esc(officialSummary())}</span>
@@ -306,7 +303,7 @@ function pricingSummaryHtml(snapshot: MonitorSnapshot | null): string {
           <dt>billed</dt>
           <dd id="atm-billed">${billed === null ? '—' : esc(formatCost(billed))}</dd>
         </dl>
-        <div class="atm-note">${esc(note)}. Live updates pause while the form is open.</div>
+        <div class="atm-note"><span id="atm-price-coverage">${esc(note)}</span>. Live updates pause while the form is open.</div>
         <div class="atm-price-actions">
           <button class="atm-refresh" id="atm-prices" type="button">${pricesOpen ? 'Close pricing' : 'Configure prices'}</button>
         </div>`
@@ -698,6 +695,10 @@ function updatePriceSummary(): void {
   if (apiValueEl !== null) {
     apiValueEl.textContent = `${value.complete ? '' : '≥ '}${formatCost(value.value)}`
     apiValueEl.className = value.complete ? '' : 'atm-incomplete'
+  }
+  const coverageEl = element('atm-price-coverage')
+  if (coverageEl !== null) {
+    coverageEl.textContent = priceCoverageNote(value.missing.length)
   }
   const billed = latest?.focused?.cost ?? null
   const billedEl = element('atm-billed')

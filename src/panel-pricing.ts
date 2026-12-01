@@ -8,6 +8,13 @@ export function priceSnapshotSummary(snapshot: PriceBookSnapshot): string {
   return priceBookSummary(snapshot.retrievedAt, Object.keys(snapshot.models).length)
 }
 
+export function priceCoverageNote(missing: number): string {
+  if (missing === 0) {
+    return 'every model has a rate'
+  }
+  return `${missing} model${missing === 1 ? '' : 's'} without a published rate, so the value is a floor`
+}
+
 export function priceSyncButtonLabel(syncing: boolean): string {
   return syncing ? 'Syncing…' : 'Sync models.dev'
 }

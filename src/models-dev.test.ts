@@ -85,6 +85,17 @@ test('a stored models.dev snapshot round-trips and corrupt values are rejected',
   assert.equal(parsePriceBookSnapshot({ ...snapshot, models: {}, families: {}, bare: {} }), null)
   assert.equal(parsePriceBookSnapshot({ ...snapshot, retrievedAt: '2026-99-99' }), null)
   assert.equal(parsePriceBookSnapshot({ ...snapshot, retrievedAt: '2026-02-30' }), null)
+  assert.equal(parsePriceBookSnapshot({ ...snapshot, families: { bad: 'toString' } }), null)
+  assert.equal(parsePriceBookSnapshot({ ...snapshot, bare: { bad: 'toString' } }), null)
+
+  const protoSnapshot = JSON.parse(
+    JSON.stringify({ ...snapshot, models: { ['__proto__']: [1, 2, 3, 4] }, families: {}, bare: {} })
+  )
+  const parsedProto = parsePriceBookSnapshot(protoSnapshot)
+  assert.notEqual(parsedProto, null)
+  assert.equal(Object.keys(parsedProto?.models ?? {}).length, 1)
+  assert.equal(Object.hasOwn(parsedProto?.models ?? {}, '__proto__'), true)
+  assert.deepEqual(parsedProto?.models['__proto__'], [1, 2, 3, 4])
 })
 
 test('manual sync persists a fresh snapshot and reports its model count', async () => {
