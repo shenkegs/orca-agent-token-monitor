@@ -468,13 +468,7 @@ function updateLive(): void {
     const signature = snapshot.steps.map((step) => `${step.at}:${step.rate ?? ''}`).join('|')
     if (signature !== stepsSignature) {
       stepsSignature = signature
-      const list = steps.querySelector<HTMLElement>('.atm-step-list')
-      const scrollTop = list?.scrollTop ?? 0
       steps.innerHTML = stepsHtml(snapshot.steps, chartWidth)
-      const nextList = steps.querySelector<HTMLElement>('.atm-step-list')
-      if (nextList !== null) {
-        nextList.scrollTop = scrollTop
-      }
     }
   }
 

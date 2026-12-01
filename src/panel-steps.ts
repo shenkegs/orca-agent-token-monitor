@@ -15,7 +15,7 @@ function shortClock(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 }
 
-/** The session's steps: the latest rate bars, then every step in a scrollable list. */
+/** The session's steps: the latest rate bars, then the latest eight step rows. */
 export function stepsHtml(steps: readonly StepStat[], width: number): string {
   if (steps.length === 0) {
     return `<div class="atm-block-head"><span>Steps</span></div>
@@ -36,11 +36,12 @@ export function stepsHtml(steps: readonly StepStat[], width: number): string {
       return `<rect x="${Math.round(x * 100) / 100}" y="${Math.round((STEP_CHART_HEIGHT - height) * 100) / 100}" width="${Math.round(barWidth * 100) / 100}" height="${Math.round(height * 100) / 100}" rx="1" />`
     })
     .join('')
-  const rows = [...steps]
+  const rows = steps
+    .slice(-8)
     .reverse()
     .map((step) => {
       const out = step.output + step.reasoning
-      const tokens = `in ${formatTokens(step.input)} · out ${formatTokens(out)}${step.cacheRead > 0 ? ` · cache ${formatTokens(step.cacheRead)}` : ''}`
+      const tokens = `in ${formatTokens(step.input)} · out ${formatTokens(out)}${step.reasoning > 0 ? ` · think ${formatTokens(step.reasoning)}` : ''}${step.cacheRead > 0 ? ` · cache ${formatTokens(step.cacheRead)}` : ''}`
       return `<div class="atm-step-row">
           <span class="atm-step-time">${esc(shortClock(step.at))}</span>
           <span class="atm-rate">${step.rate !== null ? `${formatRate(step.rate)} t/s` : '—'}</span>

@@ -109,6 +109,7 @@ test('pi: keeps every step and separates reasoning from output', async () => {
         message: {
           role: 'assistant',
           model: 'u-plan/u2-flash',
+          durationMs: 1000,
           usage: {
             input: 10,
             output: 20,
@@ -136,6 +137,7 @@ test('pi: keeps every step and separates reasoning from output', async () => {
     assert.equal(steps.length, 35, 'the source keeps every assistant usage entry')
     assert.equal(steps[0]!.output, 15)
     assert.equal(steps[0]!.reasoning, 5)
+    assert.equal(steps[0]!.rate, 20, 'pi speed counts all generated tokens over the reported duration')
 
     const models = await piModelUsage(row.file!)
     assert.equal(models[0]!.output, 35 * 15)

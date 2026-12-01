@@ -48,6 +48,7 @@ interface TranscriptLine {
   message?: {
     role?: string
     model?: string
+    durationMs?: number
     usage?: UsageBlock
     content?: { type?: string; text?: string }[]
   }
@@ -250,6 +251,8 @@ export async function piSteps(filePath: string, limit = Number.POSITIVE_INFINITY
     }
     const at = typeof line.timestamp === 'string' ? Date.parse(line.timestamp) : Number.NaN
     const split = splitPiOutput(usage)
+    const durationMs = Number(line.message.durationMs)
+    const generatedTokens = split.output + split.reasoning
     steps.push({
       at: Number.isFinite(at) ? at : 0,
       input: Number(usage.input ?? 0),
@@ -258,8 +261,8 @@ export async function piSteps(filePath: string, limit = Number.POSITIVE_INFINITY
       cacheRead: Number(usage.cacheRead ?? 0),
       cacheWrite: Number(usage.cacheWrite ?? 0),
       model: typeof line.message.model === 'string' ? line.message.model : null,
-      rate: null,
-      durationMs: null,
+      rate: Number.isFinite(durationMs) && durationMs > 0 ? generatedTokens / (durationMs / 1000) : null,
+      durationMs: Number.isFinite(durationMs) && durationMs > 0 ? durationMs : null,
       ttftMs: null,
       cost: typeof usage.cost?.total === 'number' ? usage.cost.total : null
     })

@@ -14,7 +14,7 @@ Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、
 │ Orca 插件资料准备                            │
 │ last completed step · 7.35 t/s · 5.4s · 536  │
 │                                              │
-│ Steps                   381 · avg 39.4 t/s    │ ← 全部步骤（可滚动）
+│ Steps                   381 · avg 39.4 t/s    │ ← 最近 8 步明细
 │ ▂▃▅▂▇▃▁▄▆▂▃▅▇▂▁▃▅  ← 每步速率柱状图          │
 │ 19:29:10  39.7 t/s  in 443 · out 247 · 6.2s  │
 │ 19:28:59  40.8 t/s  in 295 · out 273 · 6.7s  │
@@ -34,7 +34,7 @@ Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、
 ```
 
 - **头条**：优先显示**最近一个完成步骤的实测速率**（tokens ÷ 流式时长）；没有单步速率时显示按 token 增量测算的实时估算值。
-- **Steps 在最上面**：最近 40 步的速率柱状图 + **全部步骤**的可滚动明细（时间 / 速率 / in·out·think 令牌 / 时长），全部是 agent 自己报的数字。
+- **Steps 在最上面**：最近 40 步的速率柱状图 + **最近 8 步**明细（时间 / 实测速率 / in·out·think·cache 令牌 / 时长），全部是 agent 自己报的数字。
 - **焦点**（`focusSource`）：面板主体始终是**用户当前所在的那个会话**。Orca 没有「哪个 pane 被聚焦」的 API，所以用两个可得信号合成：`agents.list`（只返回**聚焦工作区**的 agents，按状态时刻倒序）限定范围，`agent.status.changed` 事件记录「刚被操作过」的 pane。两者按时间戳合并，活动最新的那个胜出——**仍在 working 的旧会话不会压过你刚切过去的会话**。
   - 切工作区：`agents.list` 的成员变了，面板随之切换，旧工作区的 pane 不再霸占。
   - 被 `agents.list` 点名的会话会**按 id 单独补查**（`opencodeSessions(db, extraIds)` 等），即使它比「最近 40 个会话」更旧也照样读到——否则老会话会因为 LIMIT 截断而查不到。
