@@ -282,6 +282,135 @@ test('pi transcript usage merges with the host row through the Orca id map', asy
   }
 })
 
+test('omp status events resolve Orca ids to the native session id', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atm-worker-omp-event-map-'))
+  const orcaDb = join(dir, 'agent-session-domain.db')
+  const piId = '33333333-3333-4333-8333-333333333333'
+  const ompId = '44444444-4444-4444-8444-444444444444'
+  const orcaOmpId = '5cf1c4d6-c8c9-44d9-8009-a9958741d58d'
+  const now = Date.now()
+  writeOrcaDb(orcaDb, [
+    {
+      sessionId: orcaOmpId,
+      recordJson: JSON.stringify({ provider: 'omp', providerHandleChain: [{ handle: { nativeId: ompId } }] })
+    }
+  ])
+  const host = mockHost({
+    capabilities: ['history:read', 'agent:read', 'settings:own'],
+    settings: { ...NO_SOURCES, orcaSessionDbPath: orcaDb },
+    results: {
+      'agent.listSessions': history([
+        session({ sessionId: piId, agent: 'pi', title: 'Pi history', updatedAt: now }),
+        session({ sessionId: ompId, agent: 'omp', title: 'OMP history', updatedAt: now - 1000 })
+      ]),
+      'agents.list': {
+        agents: [
+          { terminalId: 't1', title: 'pi', agent: 'pi', state: 'working', stateStartedAt: now, sessionId: piId },
+          { terminalId: 't2', title: 'omp', agent: 'omp', state: 'done', stateStartedAt: now - 1000, sessionId: ompId }
+        ]
+      }
+    }
+  })
+  const worker = await mountWorker(main, { host, events: ['agent.status.changed'] })
+  try {
+    const before = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(before?.focused?.sessionId, piId)
+
+    await worker.emit('agent.status.changed', {
+      workspaceId: 'ws_1',
+      paneKey: 'pane_omp',
+      sessionId: orcaOmpId,
+      state: 'working',
+      receivedAt: now + 1000
+    })
+    const after = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(after?.focused?.sessionId, ompId, 'the Orca event id follows the native omp row')
+    assert.equal(after?.focused?.state, 'working')
+
+    await worker.emit('agent.status.changed', {
+      workspaceId: 'ws_1',
+      paneKey: 'pane_omp',
+      sessionId: orcaOmpId,
+      state: 'done',
+      receivedAt: now + 500
+    })
+    const stale = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(stale?.focused?.state, 'working', 'an older event cannot overwrite newer pane activity')
+  } finally {
+    await worker.deactivate()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('omp event state survives when host rows keep Orca ids', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atm-worker-omp-event-orca-row-'))
+  const nativeId = '66666666-6666-4666-8666-666666666666'
+  const orcaId = 'orca-omp-session'
+  const folder = join(dir, '--P--My_Workspace-demo--')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, `2026-12-01T12-00-00-000Z_${nativeId}.jsonl`)
+  const now = Date.now()
+  const lines = [
+    { type: 'title', v: 1, title: 'Native omp title' },
+    { type: 'session', version: 3, id: nativeId, cwd: 'P:/work' },
+    {
+      type: 'message',
+      timestamp: new Date(now).toISOString(),
+      message: {
+        role: 'assistant',
+        provider: 'acme',
+        model: 'gpt-x',
+        duration: 1000,
+        usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { total: 0.01 } }
+      }
+    }
+  ]
+  writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+  const orcaDb = join(dir, 'agent-session-domain.db')
+  writeOrcaDb(orcaDb, [
+    {
+      sessionId: orcaId,
+      recordJson: JSON.stringify({ provider: 'omp', providerHandleChain: [{ handle: { nativeId } }] })
+    }
+  ])
+  const host = mockHost({
+    capabilities: ['history:read', 'agent:read', 'settings:own'],
+    settings: { ...NO_SOURCES, ompSessionsDir: dir, orcaSessionDbPath: orcaDb },
+    results: {
+      'agent.listSessions': history([
+        session({ sessionId: orcaId, agent: 'omp', title: 'Host omp title', totalTokens: 999, messageCount: 99 })
+      ]),
+      'agents.list': {
+        agents: [
+          { terminalId: 't1', title: 'omp', agent: 'omp', state: 'done', stateStartedAt: now - 1000, sessionId: orcaId }
+        ]
+      }
+    }
+  })
+  const worker = await mountWorker(main, { host, events: ['agent.status.changed'] })
+  try {
+    const before = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(before?.focused?.sessionId, orcaId)
+    assert.equal(before?.focused?.nativeSessionId, nativeId)
+    assert.equal(before?.focused?.state, 'done')
+
+    await worker.emit('agent.status.changed', {
+      workspaceId: 'ws_1',
+      paneKey: 'pane_omp',
+      sessionId: orcaId,
+      state: 'working',
+      receivedAt: now + 1000
+    })
+    const after = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(after?.focused?.sessionId, orcaId)
+    assert.equal(after?.focused?.nativeSessionId, nativeId)
+    assert.equal(after?.focused?.state, 'working', 'the newer native-keyed event state wins')
+  } finally {
+    await worker.deactivate()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('pi pane transcript paths focus the native pi session', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'atm-worker-pi-pane-path-'))
   const nativeId = '33333333-3333-4333-8333-333333333333'

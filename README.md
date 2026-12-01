@@ -180,7 +180,7 @@ src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```powershell
 orca plugin dev load .        # 加载为开发插件（一次审批）
 orca plugin dev watch .       # 修改即重载 + 日志
-orca plugin test .            # 43 个测试：worker×12、stats×5、speed×4、定价×8、数据源×13、panel×1
+orca plugin test .            # 45 个测试：worker×14、stats×5、speed×4、定价×8、数据源×13、panel×1
 orca plugin check .           # 校验清单与权限
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png

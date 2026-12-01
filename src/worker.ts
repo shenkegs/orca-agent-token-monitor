@@ -337,7 +337,12 @@ export default function activate(orca: OrcaWorkerApi): void {
         }
         const sessionId = canonicalPiSessionId(agent.sessionId)
         listed.add(sessionId)
-        panes.set(sessionId, { state: agent.state, stateStartedAt: agent.stateStartedAt })
+        const current = panes.get(sessionId)
+        // A status event can be newer than the next `agents.list` snapshot; do not let the
+        // poll overwrite that newer pane state with an older one.
+        if (current === undefined || agent.stateStartedAt >= current.stateStartedAt) {
+          panes.set(sessionId, { state: agent.state, stateStartedAt: agent.stateStartedAt })
+        }
         // The pane's state entry time is when the person last worked in it; a status event
         // moves it forward.
         const seen = activity.get(sessionId) ?? 0
@@ -458,7 +463,16 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (track.sparks.length > SPARK_SAMPLES) {
         track.sparks.shift()
       }
-      const pane = panes.get(row.sessionId) ?? (row.nativeSessionId == null ? undefined : panes.get(row.nativeSessionId))
+      const hostPane = panes.get(row.sessionId)
+      const nativePane = row.nativeSessionId == null ? undefined : panes.get(row.nativeSessionId)
+      const pane =
+        hostPane === undefined
+          ? nativePane
+          : nativePane === undefined
+            ? hostPane
+            : nativePane.stateStartedAt > hostPane.stateStartedAt
+              ? nativePane
+              : hostPane
       const state: SessionState = pane?.state ?? (row.streaming === true ? 'working' : 'idle')
       if (state === 'idle' && row.sessionId !== pinnedSessionId) {
         if (!settings.showIdle && now - row.updatedAt > IDLE_RECENT_MS) {
@@ -506,6 +520,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     const knownIds = new Set<string>()
     for (const row of merged.values()) {
       knownIds.add(row.sessionId)
+      if (row.nativeSessionId != null) {
+        knownIds.add(row.nativeSessionId)
+      }
     }
     for (const sessionId of panes.keys()) {
       if (!knownIds.has(sessionId)) {
@@ -618,12 +635,31 @@ export default function activate(orca: OrcaWorkerApi): void {
   })
 
   disposables.push(
-    orca.events.on('agent.status.changed', (payload) => {
+    orca.events.on('agent.status.changed', async (payload) => {
       if (payload.sessionId) {
-        const sessionId = canonicalPiSessionId(payload.sessionId)
-        panes.set(sessionId, { state: payload.state, stateStartedAt: payload.receivedAt })
+        if (settingsReady !== null) {
+          await settingsReady
+        }
+        if (disposed) {
+          return
+        }
+        const rawId = canonicalPiSessionId(payload.sessionId)
+        // Status events speak Orca session ids for agents such as omp, while the host lists and
+        // native rows use the agent's own id. Resolve that one id through the same read-only map.
+        const identities = await orcaSessionIdentities(
+          settings.orcaSessionDbPath || defaultOrcaSessionDbPath(),
+          [rawId]
+        )
+        const sessionId = identities[0]?.nativeId ?? rawId
+        const current = panes.get(sessionId)
+        if (current === undefined || payload.receivedAt >= current.stateStartedAt) {
+          panes.set(sessionId, { state: payload.state, stateStartedAt: payload.receivedAt })
+        }
         // The pane changed: it is the session the person just worked in, so the panel follows.
-        activity.set(sessionId, payload.receivedAt)
+        const seen = activity.get(sessionId) ?? 0
+        if (payload.receivedAt >= seen) {
+          activity.set(sessionId, payload.receivedAt)
+        }
       }
       pollSoon()
     })
