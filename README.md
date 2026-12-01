@@ -38,7 +38,7 @@ Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、
 - **焦点**（`focusSource`）：面板主体始终是**用户当前所在的那个会话**。Orca 没有「哪个 pane 被聚焦」的 API，所以用两个可得信号合成：`agents.list`（只返回**聚焦工作区**的 agents，按状态时刻倒序）限定范围，`agent.status.changed` 事件记录「刚被操作过」的 pane。两者按时间戳合并，活动最新的那个胜出——**仍在 working 的旧会话不会压过你刚切过去的会话**。
   - 切工作区：`agents.list` 的成员变了，面板随之切换，旧工作区的 pane 不再霸占。
   - 被 `agents.list` 点名的会话会**按 id 单独补查**（`opencodeSessions(db, extraIds)` 等），即使它比「最近 40 个会话」更旧也照样读到——否则老会话会因为 LIMIT 截断而查不到。
-  - Orca 的会话 id 与 pi/omp/opencode2 的原生 id 往往不同；worker 只读当前 Orca profile 的 `agent-session-domain.db` 做映射，因此补查、合并和焦点选择都使用同一个 Orca 会话。
+  - Orca Host API 可能直接返回 agent 原生 id，Pi 的 `agents.list` 也可能返回 transcript 路径；worker 会把 Pi 路径归一为文件名 UUID。若 Host API 返回 Orca id，则再从当前 Orca profile 的 `agent-session-domain.db` 读取只读映射。补查、合并和焦点选择同时匹配会话 id 与 `nativeSessionId`。
 - **手动选择**：标题下方的会话下拉框可以指定要看哪个会话（`OpenCode · 当前工作` 这样列出全部）。选中后该会话一直作为面板主体，**压过 Orca 的自动选择**；点「Auto」交还给 Orca。
   - 协议新增 `monitor.select` 请求：`{ sessionId: string | null }`，worker 记为 `pinnedSessionId`。
   - 手动选的会话同样按 id 补查，且**不受 idle 过滤影响**（否则选了也会被丢掉）。
@@ -95,7 +95,7 @@ Orca session DB     $ORCA_USER_DATA_PATH/agent-session-domain.db（只读）
 - **多模型分账**：每步带模型名 → 面板给出「N models」展开表（步数、步占比/令牌占比、cache 命中率、平均速率、消耗）；只有一种模型时不显示。omp 的裸 model id 会补上 provider。
 - **TTFT / cache hit**：opencode 用消息级 firstToken-created，omp 用消息 `ttft`；pi 无时序时显示 —。
 - **成本**：源自带 cost（opencode session 列、pi usage.cost、omp usage.cost.total），无则按步求和或显示 —。
-- **合并规则**：Orca 为 pi/omp/opencode2 分配的 session id 与 agent 原生 id 通常不同。worker 从 Orca session DB 读取只读映射，把原生用量合并到 Orca 会话行；面板、选择与 resume 始终使用 Orca id，opencode 的步骤/模型查询则使用保留的 `nativeSessionId`。映射不可用时回退到相同 id 合并；只有一侧有的会话各自显示，不会互相吞掉。
+- **合并规则**：Orca Host API 的 session id 可能是 Orca id，也可能是 agent 原生 id；Pi pane 还可能返回 transcript 路径。worker 先把 Pi 路径归一为文件名 UUID，再在需要时从 Orca session DB 读取只读映射，把原生用量合并到 Host 会话行；面板、选择与 resume 使用 Host API 的会话 id，opencode 的步骤/模型查询使用保留的 `nativeSessionId`。焦点和 pane 状态同时匹配会话 id 与 `nativeSessionId`；映射不可用时回退到相同 id 合并，只有一侧有的会话各自显示，不会互相吞掉。
 - **常驻**：manifest 声明 statusBarItems，插件启用即启动 worker；状态栏显示「焦点 agent + 速率」（如 `OpenCode 142 t/s`）。
 
 ## 定价：官方价默认，可手填可导入
@@ -179,7 +179,7 @@ src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```powershell
 orca plugin dev load .        # 加载为开发插件（一次审批）
 orca plugin dev watch .       # 修改即重载 + 日志
-orca plugin test .            # 33 个测试：worker×11、stats×4、定价×8、数据源×10
+orca plugin test .            # 34 个测试：worker×12、stats×4、定价×8、数据源×10
 orca plugin check .           # 校验清单与权限
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png

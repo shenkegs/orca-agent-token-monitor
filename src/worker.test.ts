@@ -255,7 +255,7 @@ test('pi transcript usage merges with the host row through the Orca id map', asy
       ]),
       'agents.list': {
         agents: [
-          { terminalId: 't1', title: 'pi', agent: 'pi', state: 'working', stateStartedAt: now, sessionId: orcaId }
+          { terminalId: 't1', title: 'pi', agent: 'pi', state: 'working', stateStartedAt: now, sessionId: file }
         ]
       }
     }
@@ -265,6 +265,7 @@ test('pi transcript usage merges with the host row through the Orca id map', asy
     const snap = (await worker.request('monitor.refresh')).snapshot
     assert.equal(snap?.sessionCount, 1, 'mapped native and host rows are one session')
     assert.equal(snap?.focused?.sessionId, orcaId, 'the panel keeps Orca id for selection and resume')
+    assert.equal(snap?.focusSource, 'pane', 'the pi transcript path still identifies the mapped pane')
     assert.equal(snap?.focused?.nativeSessionId, nativeId, 'the native id stays available for source reads')
     assert.equal(snap?.focused?.title, 'Native Pi title')
     assert.equal(snap?.focused?.workspaceId, 'ws_1')
@@ -275,6 +276,72 @@ test('pi transcript usage merges with the host row through the Orca id map', asy
     assert.equal(snap?.focused?.totalTokens, 1040)
     assert.equal(snap?.focused?.modelUsage?.[0]?.model, 'stepfun-cn/step-5')
     assert.equal(snap?.steps.length, 1)
+  } finally {
+    await worker.deactivate()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('pi pane transcript paths focus the native pi session', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atm-worker-pi-pane-path-'))
+  const nativeId = '33333333-3333-4333-8333-333333333333'
+  const ompId = '44444444-4444-4444-8444-444444444444'
+  const sessionsDir = join(dir, 'sessions')
+  const folder = join(sessionsDir, '--P--My_Workspace-demo--')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, `2026-12-01T12-00-00-000Z_${nativeId}.jsonl`)
+  const now = Date.now()
+  const lines = [
+    { type: 'session', version: 3, id: nativeId, cwd: 'P:/work' },
+    {
+      type: 'message',
+      timestamp: new Date(now - 1000).toISOString(),
+      message: { role: 'user', content: [{ type: 'text', text: 'Current Pi title' }] }
+    },
+    {
+      type: 'message',
+      timestamp: new Date(now).toISOString(),
+      message: {
+        role: 'assistant',
+        model: 'stepfun-cn/step-5',
+        usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { total: 0.001 } }
+      }
+    }
+  ]
+  writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+  const host = mockHost({
+    capabilities: ['history:read', 'agent:read', 'settings:own'],
+    settings: { ...NO_SOURCES, piSessionsDir: sessionsDir },
+    results: {
+      'agent.listSessions': history([
+        session({ sessionId: nativeId, agent: 'pi', title: 'Pi history', updatedAt: now }),
+        session({ sessionId: ompId, agent: 'omp', title: 'OMP history', updatedAt: now - 1000 })
+      ]),
+      'agents.list': {
+        agents: [
+          { terminalId: 't1', title: 'pi', agent: 'pi', state: 'working', stateStartedAt: now, sessionId: file },
+          { terminalId: 't2', title: 'omp', agent: 'omp', state: 'done', stateStartedAt: now - 1000, sessionId: ompId }
+        ]
+      }
+    }
+  })
+  const worker = await mountWorker(main, { host, events: ['agent.status.changed'] })
+  try {
+    const snap = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(snap?.sessionCount, 2)
+    assert.equal(snap?.focused?.sessionId, nativeId, 'the pi pane path resolves to the native pi id')
+    assert.equal(snap?.focused?.title, 'Current Pi title')
+    assert.equal(snap?.focusSource, 'pane')
+
+    await worker.emit('agent.status.changed', {
+      workspaceId: 'ws_1',
+      paneKey: 'pane_1',
+      sessionId: file,
+      state: 'working',
+      receivedAt: now + 1000
+    })
+    const after = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(after?.focused?.sessionId, nativeId, 'pi status events use the same canonical id')
   } finally {
     await worker.deactivate()
     rmSync(dir, { recursive: true, force: true })

@@ -7,7 +7,8 @@
 
 ### 修复
 
-- **Orca / 原生会话合并**：只读当前 Orca profile 的 `agent-session-domain.db`，把 Orca 为 pi、omp、opencode2 分配的会话 id 映射到 agent 原生 id。面板、手动选择与 resume 继续使用 Orca id，原生用量、模型、成本和步骤则正确合并，不再出现同一会话两行或焦点落到滞后 Host 行的问题；当前 pane、手动 pin 和最近历史会话都使用同一套映射。
+- **Orca / 原生会话合并**：只读当前 Orca profile 的 `agent-session-domain.db`，把 Orca 为 pi、omp、opencode2 分配的会话 id 映射到 agent 原生 id。面板、手动选择与 resume 继续使用 Host API 返回的会话 id，原生用量、模型、成本和步骤则正确合并，不再出现同一会话两行或焦点落到滞后 Host 行的问题；当前 pane、手动 pin 和最近历史会话都使用同一套映射。
+- **Pi 当前 pane 识别**：`agents.list` 和状态事件可能返回 Pi transcript 路径；现在归一化为文件名 UUID，并让焦点与 pane 状态同时匹配 Host 会话 id 和 `nativeSessionId`，当前 Pi 会话不会再被旧 omp pane 抢走。
 - **旧 Pi 会话补查**：`piSessions` 的 `extraIds` 现在匹配 JSONL 文件名尾部的 UUID，因此被 Orca 点名但不在最近 40 个文件里的会话也能读到。
 
 ### 变更

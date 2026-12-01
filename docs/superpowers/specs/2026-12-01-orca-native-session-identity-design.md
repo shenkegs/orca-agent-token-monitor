@@ -105,3 +105,7 @@ Run `node scripts/sync-prices.mjs` to regenerate `src/price-book.ts` from models
 - Missing or unreadable Orca DB does not crash the worker.
 - `stepfun-cn/step-5` has an official API value without a manual override.
 - All existing and new tests pass.
+
+## Runtime Follow-up (2026-12-01)
+
+Live Host API inspection showed that `agents.list` and `agent.listSessions` do not always use Orca DB IDs: Pi pane entries can use the transcript path while history uses the filename UUID, and omp/opencode2 commonly use native IDs directly. The worker therefore canonicalizes Pi paths to UUIDs and matches focus/pane state against both the Host session id and `nativeSessionId`. The Orca DB mapping remains a fallback for Host API versions that return Orca IDs.

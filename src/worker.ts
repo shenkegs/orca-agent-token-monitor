@@ -19,7 +19,7 @@ import type { AgentSessionStat, AgentSummary, MonitorSnapshot, SessionState, Ste
 import { ompSessions, ompSteps, ompModelUsage, defaultOmpSessionsDir } from './sources/omp'
 import { orcaSessionIdentities, defaultOrcaSessionDbPath } from './sources/orca'
 import { opencodeSessions, opencodeSteps, opencodeModelUsage, defaultOpencodeDbPath } from './sources/opencode'
-import { piSessions, piSteps, piModelUsage, defaultPiSessionsDir } from './sources/pi'
+import { piSessions, piSteps, piModelUsage, defaultPiSessionsDir, canonicalPiSessionId } from './sources/pi'
 import type { ModelUsage, RawSession } from './sources/types'
 import { normalizeAgent } from './sources/types'
 
@@ -243,24 +243,24 @@ function pickFocus(
   activity: ReadonlyMap<string, number>,
   pinnedSessionId: string | null
 ): { row: AgentSessionStat; source: 'pane' | 'recent' } | null {
+  const isListed = (row: AgentSessionStat): boolean =>
+    listed.has(row.sessionId) || (row.nativeSessionId != null && listed.has(row.nativeSessionId))
+  const activityFor = (row: AgentSessionStat): number =>
+    Math.max(activity.get(row.sessionId) ?? 0, row.nativeSessionId == null ? 0 : activity.get(row.nativeSessionId) ?? 0)
   if (rows.length === 0) {
     return null
   }
   // The session the person picked by hand.
   if (pinnedSessionId !== null) {
-    const pinned = rows.find((row) => row.sessionId === pinnedSessionId)
+    const pinned = rows.find((row) => row.sessionId === pinnedSessionId || row.nativeSessionId === pinnedSessionId)
     if (pinned !== undefined) {
       return { row: pinned, source: 'pane' }
     }
   }
   // The panes of the focused workspace, the one with the newest activity first.
-  const paneRows = rows.filter((row) => listed.has(row.sessionId))
+  const paneRows = rows.filter(isListed)
   if (paneRows.length > 0) {
-    const newest = paneRows.reduce((a, b) => {
-      const aAt = activity.get(a.sessionId) ?? 0
-      const bAt = activity.get(b.sessionId) ?? 0
-      return bAt > aAt ? b : a
-    })
+    const newest = paneRows.reduce((a, b) => (activityFor(b) > activityFor(a) ? b : a))
     return { row: newest, source: 'pane' }
   }
   const streaming = rows.filter((row) => row.state === 'working')
@@ -360,13 +360,14 @@ export default function activate(orca: OrcaWorkerApi): void {
         if (!agent.sessionId) {
           continue
         }
-        listed.add(agent.sessionId)
-        panes.set(agent.sessionId, { state: agent.state, stateStartedAt: agent.stateStartedAt })
+        const sessionId = canonicalPiSessionId(agent.sessionId)
+        listed.add(sessionId)
+        panes.set(sessionId, { state: agent.state, stateStartedAt: agent.stateStartedAt })
         // The pane's state entry time is when the person last worked in it; a status event
         // moves it forward.
-        const seen = activity.get(agent.sessionId) ?? 0
+        const seen = activity.get(sessionId) ?? 0
         if (agent.stateStartedAt > seen) {
-          activity.set(agent.sessionId, agent.stateStartedAt)
+          activity.set(sessionId, agent.stateStartedAt)
         }
       }
     } catch {
@@ -375,7 +376,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     try {
       const { sessions } = await orca.host.call('agent.listSessions', { limit: settings.maxSessions })
       return sessions.map((session) => ({
-        sessionId: session.sessionId,
+        sessionId: canonicalPiSessionId(session.sessionId),
         agent: session.agent,
         title: session.title.trim() === '' ? '(untitled session)' : session.title,
         workspaceId: session.workspaceId,
@@ -482,7 +483,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       if (track.sparks.length > SPARK_SAMPLES) {
         track.sparks.shift()
       }
-      const pane = panes.get(row.sessionId)
+      const pane = panes.get(row.sessionId) ?? (row.nativeSessionId == null ? undefined : panes.get(row.nativeSessionId))
       const state: SessionState = pane?.state ?? (row.streaming === true ? 'working' : 'idle')
       if (state === 'idle' && row.sessionId !== pinnedSessionId) {
         if (!settings.showIdle && now - row.updatedAt > IDLE_RECENT_MS) {
@@ -636,16 +637,17 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.panels.handle('monitor.refresh', async () => ({ snapshot: await pollNow() }))
   orca.panels.handle('monitor.select', async (input: { sessionId: string | null }) => {
     // A session the person picked by hand wins over Orca's own choice; null releases it.
-    pinnedSessionId = input.sessionId
+    pinnedSessionId = input.sessionId === null ? null : canonicalPiSessionId(input.sessionId)
     return { snapshot: await pollNow() }
   })
 
   disposables.push(
     orca.events.on('agent.status.changed', (payload) => {
       if (payload.sessionId) {
-        panes.set(payload.sessionId, { state: payload.state, stateStartedAt: payload.receivedAt })
+        const sessionId = canonicalPiSessionId(payload.sessionId)
+        panes.set(sessionId, { state: payload.state, stateStartedAt: payload.receivedAt })
         // The pane changed: it is the session the person just worked in, so the panel follows.
-        activity.set(payload.sessionId, payload.receivedAt)
+        activity.set(sessionId, payload.receivedAt)
       }
       pollSoon()
     })

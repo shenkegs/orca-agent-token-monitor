@@ -15,6 +15,14 @@ export function defaultPiSessionsDir(): string {
   return agentDir ? join(agentDir, 'sessions') : join(homedir(), '.pi', 'agent', 'sessions')
 }
 
+export function piSessionIdFromPath(value: string): string | null {
+  return /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i.exec(value)?.[1] ?? null
+}
+
+export function canonicalPiSessionId(value: string): string {
+  return piSessionIdFromPath(value) ?? value
+}
+
 interface Cached {
   mtimeMs: number
   size: number
@@ -74,10 +82,8 @@ function parseLines(text: string): TranscriptLine[] {
 }
 
 function parseTranscript(lines: TranscriptLine[], filePath: string, mtimeMs: number): RawSession | null {
-  const sessionId = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.jsonl$/i.exec(
-    filePath
-  )?.[1]
-  if (sessionId === undefined) {
+  const sessionId = piSessionIdFromPath(filePath)
+  if (sessionId === null) {
     return null
   }
   if (lines.length === 0) {
