@@ -18,6 +18,7 @@
 
 - 新增 `orcaSessionDbPath` 设置（默认使用当前 Orca profile）；数据库缺失、旧版本 Orca 或记录异常时安全回退。
 - 刷新 models.dev 原厂挂牌价快照（219 个模型 / 20 家厂商），新增 `stepfun/step-5`，`stepfun-cn/step-5` 可按裸模型 id 命中官方价。
+- **Session details**：会话统计从 `Session totals` 改为四列两行紧凑矩阵，标签缩写为 `IN / OUT / THINK / CACHE / TOTAL / TTFT / API / BILLED`，次要备注合并为一行；窄侧栏自动回退两列。
 
 ## [0.5.0] - 2026-12-01
 

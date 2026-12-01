@@ -1,6 +1,6 @@
 # Agent Token Monitor
 
-Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、Claude Code……任何 Orca 追踪的 agent，一个面板全览。界面按 [openchamber-token-meter](https://github.com/shenkegs/openchamber-token-meter) 的 token meter 设计：大号 t/s 头条、**按步统计**（速率柱状图 + 步骤行）、In/Out/Think/Cache/TTFT/Cost 统计格、多模型分账、可配置定价。
+Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、Claude Code……任何 Orca 追踪的 agent，一个面板全览。界面按 [openchamber-token-meter](https://github.com/shenkegs/openchamber-token-meter) 的 token meter 设计：大号 t/s 头条、**按步统计**（速率柱状图 + 步骤行）、IN/OUT/THINK/CACHE/TTFT/API/BILLED 统计格、多模型分账、可配置定价。
 
 > 面板只显示**确认过的数字**——都是 agent 自己报的。没有实时曲线：agent 的存储只在一步完成时才写 token，插件拿不到流式数据，画出来的曲线只能是估算（原因见「为什么没有实时曲线」）。
 
@@ -34,7 +34,7 @@ Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、
 ```
 
 - **头条**：优先显示**最近一个完成步骤的实测速率**（tokens ÷ 流式时长）；没有单步速率时显示按 token 增量测算的实时估算值。
-- **Steps 在最上面**：最近 40 步的速率柱状图 + **最近 8 步**明细（时间 / 实测速率 / in·out·think·cache 令牌 / 时长），全部是 agent 自己报的数字。
+- **Steps 在最上面**：最近 40 步的速率柱状图 + **最近 8 步**明细（时间 / 实测速率 / in·out·think·cache 令牌 / 时长），令牌与耗时均来自 agent 自己报的字段，速率由完整生成 token 数除以耗时计算。
 - **焦点**（`focusSource`）：面板主体始终是**用户当前所在的那个会话**。Orca 没有「哪个 pane 被聚焦」的 API，所以用两个可得信号合成：`agents.list`（只返回**聚焦工作区**的 agents，按状态时刻倒序）限定范围，`agent.status.changed` 事件记录「刚被操作过」的 pane。两者按时间戳合并，活动最新的那个胜出——**仍在 working 的旧会话不会压过你刚切过去的会话**。
   - 切工作区：`agents.list` 的成员变了，面板随之切换，旧工作区的 pane 不再霸占。
   - 被 `agents.list` 点名的会话会**按 id 单独补查**（`opencodeSessions(db, extraIds)` 等），即使它比「最近 40 个会话」更旧也照样读到——否则老会话会因为 LIMIT 截断而查不到。
@@ -82,7 +82,7 @@ opencode/opencode2  ~/.local/share/opencode/opencode.db (SQLite)
 pi                  ~/.pi/agent/sessions/**/*.jsonl
   逐条 assistant 消息带 usage{input,output,cacheRead,cacheWrite,cost}、model、timestamp
 omp                 ~/.omp/agent/sessions/*/*.jsonl
-  文件名 UUID = session id；assistant 消息带 usage/cost/model/provider/duration/ttft
+  文件名 UUID = session id；assistant 消息带 usage/cost/model/provider/durationMs
   排除 toolResult 与后台 model_usage；不读滞后数小时的 stats.db
 Orca Host API       其他 agent（claude/codex/gemini…）的会话历史 + 工作区/branch/运行状态
 Orca session DB     $ORCA_USER_DATA_PATH/agent-session-domain.db（只读）
@@ -90,7 +90,7 @@ Orca session DB     $ORCA_USER_DATA_PATH/agent-session-domain.db（只读）
 ```
 
 - **统计口径**：opencode 的总量由**消息行实时聚合**（SQL `json_extract` 求和，2–6 ms），一轮对话进行中数字也在动；会话表列仅作无消息会话的后备。pi/omp 直接从 JSONL 的 assistant usage 求和；omp 增量读取新增字节，并重读固定宽度标题头。
-- **速度**：各源原生累计 token（opencode 用 output+reasoning，pi/omp 用 output）在 `speedWindowMs` 窗口内差分。pi/omp 的 usage 只在消息写入时更新，因此在两次写入之间保持最近一次实测速率，超过 `speedWindowMs` 没有新增 token 才归零；头条优先显示最近完成步骤的实测速率，没有单步速率时显示该实时估算值并标注 `live estimate`。omp 单步速率与 OMP 一致：`output * 1000 / duration`，不把 TTFT 从分母扣除。
+- **速度**：各源原生累计生成 token（opencode/pi 用 output+reasoning，omp 用 output）在 `speedWindowMs` 窗口内差分。pi/omp 的 usage 只在消息写入时更新，因此在两次写入之间保持最近一次实测速率，超过 `speedWindowMs` 没有新增 token 才归零；头条优先显示最近完成步骤的实测速率，没有单步速率时显示该实时估算值并标注 `live estimate`。pi 单步速率按 agent 报告的 `durationMs` 与完整生成 token 数计算；omp 单步速率与 OMP 一致：`output * 1000 / duration`，不把 TTFT 从分母扣除。
 - **per-step**：只对焦点会话读取（opencode 消息级、pi usage 条目、omp assistant 消息），其他源为空时显示提示。
 - **多模型分账**：每步带模型名 → 面板给出「N models」展开表（步数、步占比/令牌占比、cache 命中率、平均速率、消耗）；只有一种模型时不显示。omp 的裸 model id 会补上 provider。
 - **TTFT / cache hit**：opencode 用消息级 firstToken-created，omp 用消息 `ttft`；pi 无时序时显示 —。
@@ -146,6 +146,8 @@ src/protocol.ts           面板 ↔ worker 契约（MonitorSnapshot / StepStat 
 src/panel.html            面板页面：主题化 CSS + 步骤柱状图骨架
 src/panel.ts              面板控制器：取数、就地更新、定价配置、主题跟随
 src/stats.ts              格式化 + 速率分档 + 按模型分组，可单测
+src/speed.ts              速度采样、写入间隙保持与超时归零，可单测
+src/panel-steps.ts        步骤柱状图 + 最近 8 步明细 HTML，可单测
 src/pricing.ts            价格解析（官方本 + 覆盖值）与 API value 计算，可单测
 src/price-book.ts         生成物：models.dev 原厂挂牌价快照（勿手改）
 scripts/sync-prices.mjs   重新生成价格本：node scripts/sync-prices.mjs
@@ -156,6 +158,7 @@ src/sources/omp.ts        omp JSONL 增量读取 + 会话聚合/steps/modelUsage
 src/sources/orca.ts       只读 Orca session DB，映射 Orca id → agent 原生 id
 src/stats.test.ts         格式化/分档/模型分组测试
 src/speed.test.ts         速度采样、写入间隙保持与超时归零测试
+src/panel-steps.test.ts   步骤图与明细渲染测试
 src/pricing.test.ts       定价解析与 API value 测试
 src/sources/sources.test.ts  Orca 映射 + 三个 agent 源的 fixture 测试（含 steps）
 src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
@@ -180,7 +183,7 @@ src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```powershell
 orca plugin dev load .        # 加载为开发插件（一次审批）
 orca plugin dev watch .       # 修改即重载 + 日志
-orca plugin test .            # 45 个测试：worker×14、stats×5、speed×4、定价×8、数据源×13、panel×1
+orca plugin test .            # 45 个测试：worker×13、stats×5、speed×4、定价×9、数据源×13、panel×1
 orca plugin check .           # 校验清单与权限
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png

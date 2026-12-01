@@ -85,7 +85,7 @@ orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out sh
 - commit message：`feat: …` / `fix: …` / `docs: …` / `chore: …`，一句话说清用户可见的变化。
 - 行为变了：README（界面 / 数据来源 / 设置 / 文件结构）与 CHANGELOG **两份同步改**，不允许只改代码。
 - CHANGELOG 每条用户可见变更记一条，按版本归类为 新增 / 变更 / 修复 / 已知限制；长原因可链接 README，不复制正文。
-- 测试数量变了：README 开发命令一节里 `orca plugin test` 的数字（当前 25）同步更新。
+- 测试数量变了：README 开发命令一节里 `orca plugin test` 的数字（当前 45）同步更新。
 
 ## 8. 清单与目录限制（上架 Orca 目录的硬门槛）
 
