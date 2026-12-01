@@ -1,6 +1,7 @@
 // The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
 // The snapshot is the whole data model; a new source only has to produce rows
 // (src/sources/types.ts) and a steps() helper if it can report per-step usage.
+import type { PriceBookSnapshot } from './models-dev'
 
 export type SessionState = 'working' | 'blocked' | 'waiting' | 'done' | 'idle'
 
@@ -105,6 +106,10 @@ declare module 'orca' {
     'monitor.select': {
       input: { sessionId: string | null }
       output: { snapshot: MonitorSnapshot | null }
+    }
+    /** Fetches a fresh first-party models.dev snapshot and stores it for the panel. */
+    'prices.sync': {
+      output: { snapshot: PriceBookSnapshot; count: number; persisted: boolean }
     }
   }
   interface PluginPanelEvents {

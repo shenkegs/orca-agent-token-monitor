@@ -7,13 +7,18 @@ import type { Prices } from './price-book'
 export const MODELS_DEV_SOURCE = 'https://models.dev/api.json'
 export const PRICE_SNAPSHOT_KEY = 'prices.official.v1'
 
-export interface PriceBookSnapshot {
+export type PriceBookSnapshot = {
   version: 1
   source: string
   retrievedAt: string
   models: Record<string, Prices>
   families: Record<string, string>
   bare: Record<string, string>
+}
+
+export interface PriceSnapshotStorage {
+  get(key: string): Promise<unknown>
+  set(key: string, value: PriceBookSnapshot): Promise<unknown>
 }
 
 /** The model makers whose own API prices are the default. */
@@ -214,6 +219,21 @@ export function parsePriceBookSnapshot(value: unknown): PriceBookSnapshot | null
     models,
     families: value.families,
     bare: value.bare
+  }
+}
+
+/** Fetch a fresh snapshot, then persist it without letting storage failures hide the data. */
+export async function syncPriceBookSnapshot(
+  storage: PriceSnapshotStorage,
+  fetcher: typeof fetch = fetch,
+  retrievedAt = new Date().toISOString().slice(0, 10)
+): Promise<{ snapshot: PriceBookSnapshot; count: number; persisted: boolean }> {
+  const snapshot = await fetchPriceBookSnapshot(fetcher, retrievedAt)
+  try {
+    await storage.set(PRICE_SNAPSHOT_KEY, snapshot)
+    return { snapshot, count: Object.keys(snapshot.models).length, persisted: true }
+  } catch {
+    return { snapshot, count: Object.keys(snapshot.models).length, persisted: false }
   }
 }
 

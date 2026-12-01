@@ -23,6 +23,7 @@ import { piSessions, piSteps, piModelUsage, defaultPiSessionsDir, canonicalPiSes
 import type { ModelUsage, RawSession } from './sources/types'
 import { normalizeAgent } from './sources/types'
 import { headlineRate } from './stats'
+import { syncPriceBookSnapshot } from './models-dev'
 import { createSpeedTracker, pushSample, type SpeedTracker } from './speed'
 
 const SPARKS = ' ▁▂▃▄▅▆▇█'
@@ -633,6 +634,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     pinnedSessionId = input.sessionId === null ? null : canonicalPiSessionId(input.sessionId)
     return { snapshot: await pollNow() }
   })
+  orca.panels.handle('prices.sync', async () => syncPriceBookSnapshot(orca.storage))
 
   disposables.push(
     orca.events.on('agent.status.changed', async (payload) => {

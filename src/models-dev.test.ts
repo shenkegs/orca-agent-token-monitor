@@ -1,5 +1,11 @@
 import { assert, test } from 'orca/testing'
-import { buildPriceBook, fetchPriceBookSnapshot, parsePriceBookSnapshot } from './models-dev'
+import {
+  buildPriceBook,
+  fetchPriceBookSnapshot,
+  parsePriceBookSnapshot,
+  PRICE_SNAPSHOT_KEY,
+  syncPriceBookSnapshot
+} from './models-dev'
 
 const api = {
   openrouter: {
@@ -68,6 +74,67 @@ test('a stored models.dev snapshot round-trips and corrupt values are rejected',
     parsePriceBookSnapshot({ ...snapshot, models: { 'openai/gpt-5': [1, 2, 3, 'bad'] } }),
     null
   )
+})
+
+test('manual sync persists a fresh snapshot and reports its model count', async () => {
+  let stored: unknown = null
+  const writes: unknown[] = []
+  const storage = {
+    get: async () => stored,
+    set: async (key: string, value: unknown) => {
+      assert.equal(key, PRICE_SNAPSHOT_KEY)
+      stored = value
+      writes.push(value)
+    }
+  }
+  const result = await syncPriceBookSnapshot(
+    storage,
+    async () => new Response(JSON.stringify(api), { status: 200 }),
+    '2026-12-02'
+  )
+  assert.equal(result.persisted, true)
+  assert.equal(result.count, 3)
+  assert.equal(result.snapshot.retrievedAt, '2026-12-02')
+  assert.equal(writes.length, 1)
+  assert.deepEqual(parsePriceBookSnapshot(stored), result.snapshot)
+})
+
+test('a failed manual sync leaves the previous snapshot untouched', async () => {
+  const previous = buildPriceBook(api, '2026-12-01')
+  let stored: unknown = previous
+  let writes = 0
+  const storage = {
+    get: async () => stored,
+    set: async () => {
+      writes += 1
+    }
+  }
+  let failed = false
+  try {
+    await syncPriceBookSnapshot(storage, async () => new Response('no', { status: 503 }), '2026-12-02')
+  } catch (error) {
+    failed = true
+    assert.equal(String(error), 'Error: models.dev answered 503')
+  }
+  assert.equal(failed, true)
+  assert.equal(writes, 0)
+  assert.equal(stored, previous)
+})
+
+test('a storage failure still returns the fresh snapshot as not persisted', async () => {
+  const result = await syncPriceBookSnapshot(
+    {
+      get: async () => null,
+      set: async () => {
+        throw new Error('disk full')
+      }
+    },
+    async () => new Response(JSON.stringify(api), { status: 200 }),
+    '2026-12-02'
+  )
+  assert.equal(result.persisted, false)
+  assert.equal(result.count, 3)
+  assert.equal(result.snapshot.models['openai/gpt-5'][0], 1.234568)
 })
 
 test('models.dev fetch checks the response and builds a snapshot', async () => {
