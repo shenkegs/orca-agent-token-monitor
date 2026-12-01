@@ -1,0 +1,125 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-token-monitor",
+  "name": "Agent Token Monitor",
+  "version": "0.5.0",
+  "license": "MIT",
+  "description": "Live tokens/second for the current Orca agent session — opencode, pi, omp or any agent Orca tracks — with per-step rates, token breakdowns and list-price costing you can configure.",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "monitor",
+        "title": "Agent Token Monitor",
+        "icon": "gauge",
+        "entry": "src/panel.html",
+        "ui": "html"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "live",
+        "icon": "activity",
+        "text": "0 t/s",
+        "tone": "neutral",
+        "tooltip": "Agent token speed. Open the Agent Token Monitor panel for per-agent detail."
+      }
+    ],
+    "settings": [
+      {
+        "key": "pollIntervalMs",
+        "title": "Poll interval (ms)",
+        "description": "How often the worker samples the agent stores for new tokens. 750 ms keeps readings fresh; raise it to leave more CPU for the agents.",
+        "type": "integer",
+        "default": 750
+      },
+      {
+        "key": "fastPoll",
+        "title": "Fast sampling",
+        "description": "Sample every 250 ms instead of 750 ms: new steps and numbers reach the panel sooner, at four times the read rate.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "speedWindowMs",
+        "title": "Speed window (ms)",
+        "description": "Token deltas over this many recent milliseconds make the live tokens/second figure.",
+        "type": "integer",
+        "default": 15000
+      },
+      {
+        "key": "maxSessions",
+        "title": "Max sessions",
+        "description": "How many of the newest sessions are read each poll.",
+        "type": "integer",
+        "default": 50
+      },
+      {
+        "key": "idleAfterMs",
+        "title": "Drop idle sessions after (ms)",
+        "description": "Sessions with no updates for this long leave the list. 0 keeps everything.",
+        "type": "integer",
+        "default": 600000
+      },
+      {
+        "key": "showIdle",
+        "title": "Show idle sessions",
+        "description": "Keep sessions that no pane runs and that stopped gaining tokens (recent ones always show).",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "showStatusBar",
+        "title": "Status bar readout",
+        "description": "Show the live speed in the status bar. Also keeps the worker running while the plugin is enabled.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "opencodeDbPath",
+        "title": "opencode database path",
+        "description": "Leave empty for ~/.local/share/opencode/opencode.db. Set another path to watch a different opencode install.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "piSessionsDir",
+        "title": "pi sessions directory",
+        "description": "Leave empty for ~/.pi/agent/sessions (PI_CODING_AGENT_DIR is honoured too).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "ompSessionsDir",
+        "title": "omp sessions directory",
+        "description": "Leave empty for ~/.omp/agent/sessions (PI_CODING_AGENT_DIR is honoured too). Reads live session transcripts, not the lagging stats.db index.",
+        "type": "string",
+        "default": ""
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "history:read"
+    }
+  ]
+}

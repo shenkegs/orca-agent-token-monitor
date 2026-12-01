@@ -1,0 +1,30 @@
+# 更新日志
+
+本文件记录 Agent Token Monitor 的每次发布变更。
+格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
+
+## [Unreleased]
+
+## [0.5.0] - 2026-12-01
+
+首个公开版本。
+
+### 新增
+
+- **当前会话面板**（HTML，侧边栏）：大号 t/s 头条（最近完成步骤的实测速率）、按步速率柱状图 + 最近 8 步明细（时间 / 速率 / in·out 令牌 / 耗时）、In / Out / Think / Cache / TTFT / Cost 统计格、多模型时展开分账。
+- **三个原生数据源**：opencode（`~/.local/share/opencode/opencode.db`，按 `session_message` 行实时聚合，每次轮询约 2–6 ms）、pi（`~/.pi/agent/sessions/**/*.jsonl`）、omp（`~/.omp/agent/sessions/**/*.jsonl`，按文件名 UUID 增量读取；不用滞后的 `stats.db`）。其余 agent（Claude Code、Codex、Gemini 等）走 Orca Host API 与本机会话历史。
+- **焦点选择**：`agents.list`（聚焦工作区）与 `agent.status.changed` 事件按时间戳合成，活动最新的会话成为面板主体；新增 `monitor.select` 协议手动钉住会话（`pinnedSessionId`），选中后压过自动判断，「Auto」交还。
+- **状态栏**：显示焦点 agent 与实时速率（如 `OpenCode 142 t/s`），插件启用即启动 worker。
+- **定价**：离线内置 models.dev 原厂挂牌价快照（221 个模型 / 20 家原厂 / 25 KB，运行时零网络）；面板内搜索官方价、手填四档费率、覆盖表、JSON 导入 / 导出。覆盖值存 `storage:own`，官方价本只读、永不改动。
+- **10 项设置**：轮询间隔、Fast sampling（250 ms）、速度窗口、最大会话数、空闲剔除时长、显示空闲会话、状态栏开关，以及三个数据源的自定义路径。
+- **工具**：`scripts/sync-prices.mjs` 从 models.dev 重新生成 `src/price-book.ts`（生成物，勿手改）。
+
+### 已知限制
+
+- **没有实时曲线**：agent 存储只在一步完成时才写 token，Orca 插件拿不到 opencode 的事件流（ACP over stdio），步与步之间的曲线只能是估算。面板只显示 agent 自己报的确认数字——原因见 README「为什么没有实时曲线」。
+- pi 中无时序信息的消息，TTFT 与单步耗时显示 `—`。
+- omp 只统计 assistant 消息，排除 toolResult 与后台 model_usage 计量。
+
+### 升级说明
+
+- 0.5.0 为首次上架版本，无升级兼容问题。
