@@ -14,7 +14,23 @@
 import type { OrcaFrameApi } from 'orca/frame'
 import { PRICE_BOOK_RETRIEVED } from './price-book'
 import { formatCost, formatDuration, formatRate, formatTokens, headlineRate, modelUsage, tierOf } from './stats'
-import { apiValue, parsePriceBook, searchPrices, toPriceBook, type PriceRates } from './pricing'
+import {
+  BUNDLED_PRICE_BOOK,
+  apiValue,
+  parsePriceBook,
+  searchPrices,
+  toPriceBook,
+  type PriceBook,
+  type PriceRates
+} from './pricing'
+import { PRICE_SNAPSHOT_KEY, parsePriceBookSnapshot, type PriceBookSnapshot } from './models-dev'
+import {
+  priceBookSummary,
+  priceSnapshotSummary,
+  priceSyncButtonLabel,
+  priceSyncErrorText,
+  priceSyncResultText
+} from './panel-pricing'
 import type { AgentSessionStat, AgentSummary, MonitorSnapshot, StepStat } from './protocol'
 import { stepsHtml } from './panel-steps'
 
@@ -25,6 +41,10 @@ const PRICES_KEY = 'prices.v1'
 let latest: MonitorSnapshot | null = null
 /** The person's own rates; they win over the official book. */
 let overrides: Record<string, PriceRates> = {}
+/** The active first-party book: a validated stored snapshot, or the bundled fallback. */
+let officialBook: PriceBook = BUNDLED_PRICE_BOOK
+let officialSnapshot: PriceBookSnapshot | null = null
+let priceSyncing = false
 /** While the price form is open the page stops rebuilding itself, so typing survives. */
 let pricesOpen = false
 /** The shell that is on screen; it is rebuilt only when the subject changes. */
@@ -112,7 +132,7 @@ function totalsHtml(session: AgentSessionStat, steps: readonly StepStat[]): stri
   // Price the session's whole usage per model when the source knows it, and fall back to
   // the steps we kept when it does not.
   const usage = session.modelUsage ?? []
-  const value = apiValue(usage.length > 0 ? usage : steps, overrides)
+  const value = apiValue(usage.length > 0 ? usage : steps, overrides, officialBook)
   const notes = [
     hit !== null ? `cache hit ${hit}%` : null,
     cacheWrite > 0 ? `cache write ${formatTokens(cacheWrite)}` : null,
@@ -156,7 +176,8 @@ function modelsHtml(session: AgentSessionStat, steps: readonly StepStat[]): stri
       const avg = row.avgRate === null ? '—' : `${formatRate(row.avgRate)} t/s`
       const value = apiValue(
         usage.filter((entry) => entry.model === row.model),
-        overrides
+        overrides,
+        officialBook
       )
       return `<tr>
           <td title="${esc(row.model)}">${esc(row.model)}</td>
@@ -220,6 +241,13 @@ function overridesHtml(): string {
 function pricesFormHtml(): string {
   return `<div class="atm-price-form">
       <div class="atm-field">
+        <label>Official prices</label>
+        <div class="atm-note" id="atm-official-summary">${esc(officialSummary())}</div>
+        <div class="atm-price-actions">
+          <button class="atm-refresh" id="atm-price-sync" type="button"${priceSyncing ? ' disabled' : ''}>${priceSyncButtonLabel(priceSyncing)}</button>
+        </div>
+      </div>
+      <div class="atm-field">
         <label>Search the official prices</label>
         <input id="atm-price-search" type="search" placeholder="claude-sonnet-4-5, gpt-5, gemini…" autocomplete="off" />
         <div class="atm-price-hits" id="atm-price-hits"></div>
@@ -259,7 +287,7 @@ function pricesFormHtml(): string {
 function pricingSummaryHtml(snapshot: MonitorSnapshot | null): string {
   const steps = snapshot?.steps ?? []
   const usage = snapshot?.focused?.modelUsage ?? []
-  const value = apiValue(usage.length > 0 ? usage : steps, overrides)
+  const value = apiValue(usage.length > 0 ? usage : steps, overrides, officialBook)
   const billed = snapshot?.focused?.cost ?? null
   const missing = value.missing.length
   const note =
@@ -268,7 +296,7 @@ function pricingSummaryHtml(snapshot: MonitorSnapshot | null): string {
       : 'every model has a rate'
   return `<div class="atm-block-head">
           <span>Pricing</span>
-          <span class="atm-block-meta">official list prices · models.dev ${esc(PRICE_BOOK_RETRIEVED)}</span>
+          <span class="atm-block-meta" id="atm-price-source">official list prices · ${esc(officialSummary())}</span>
         </div>
         <dl class="atm-price-summary">
           <dt>API value</dt>
@@ -572,6 +600,69 @@ async function loadOverrides(): Promise<void> {
   }
 }
 
+function officialSummary(): string {
+  return officialSnapshot === null
+    ? priceBookSummary(PRICE_BOOK_RETRIEVED, Object.keys(BUNDLED_PRICE_BOOK.models).length)
+    : priceSnapshotSummary(officialSnapshot)
+}
+
+async function loadOfficialBook(): Promise<void> {
+  try {
+    const stored = await orca.storage.get(PRICE_SNAPSHOT_KEY)
+    const snapshot = parsePriceBookSnapshot(stored)
+    if (snapshot !== null) {
+      officialSnapshot = snapshot
+      officialBook = snapshot
+    }
+  } catch {
+    // A missing or unreadable snapshot leaves the bundled book active.
+  }
+}
+
+function updateOfficialSummaryUi(): void {
+  const summary = element('atm-official-summary')
+  if (summary !== null) {
+    summary.textContent = officialSummary()
+  }
+  const source = element('atm-price-source')
+  if (source !== null) {
+    source.textContent = `official list prices · ${officialSummary()}`
+  }
+}
+
+function updatePriceSyncButton(): void {
+  const button = element<HTMLButtonElement>('atm-price-sync')
+  if (button !== null) {
+    button.disabled = priceSyncing
+    button.textContent = priceSyncButtonLabel(priceSyncing)
+  }
+}
+
+async function syncOfficialPrices(): Promise<void> {
+  if (priceSyncing) {
+    return
+  }
+  priceSyncing = true
+  updatePriceSyncButton()
+  showPriceNote('Fetching the latest first-party prices from models.dev…')
+  try {
+    const result = await orca.plugin.request('prices.sync')
+    officialSnapshot = result.snapshot
+    officialBook = result.snapshot
+    totalsSignature = ''
+    modelsSignature = ''
+    updateLive()
+    updateOfficialSummaryUi()
+    updatePriceHits()
+    showPriceNote(priceSyncResultText(result.count, result.persisted))
+  } catch (error) {
+    showPriceNote(priceSyncErrorText(error))
+  } finally {
+    priceSyncing = false
+    updatePriceSyncButton()
+  }
+}
+
 async function persistOverrides(next: Record<string, PriceRates>): Promise<void> {
   overrides = next
   try {
@@ -591,7 +682,7 @@ async function persistOverrides(next: Record<string, PriceRates>): Promise<void>
 function updatePriceSummary(): void {
   const steps = latest?.steps ?? []
   const usage = latest?.focused?.modelUsage ?? []
-  const value = apiValue(usage.length > 0 ? usage : steps, overrides)
+  const value = apiValue(usage.length > 0 ? usage : steps, overrides, officialBook)
   const apiValueEl = element('atm-api-value')
   if (apiValueEl !== null) {
     apiValueEl.textContent = `${value.complete ? '' : '≥ '}${formatCost(value.value)}`
@@ -615,7 +706,7 @@ function updatePriceHits(): void {
     container.innerHTML = ''
     return
   }
-  const hits = searchPrices(query, 8)
+  const hits = searchPrices(query, 8, officialBook)
   container.innerHTML = hits
     .map(
       (hit) => `<div class="atm-price-hit" data-use="${esc(hit.id)}" data-rates="${hit.rates.input},${hit.rates.output},${hit.rates.cacheRead},${hit.rates.cacheWrite}">
@@ -806,6 +897,10 @@ function start(): void {
       saveOverrideFromForm()
       return
     }
+    if (target.id === 'atm-price-sync') {
+      void syncOfficialPrices()
+      return
+    }
     if (target.id === 'atm-price-clear') {
       clearPriceForm()
       return
@@ -862,6 +957,6 @@ function start(): void {
   })
 }
 
-void loadOverrides().then(() => render())
+void Promise.all([loadOverrides(), loadOfficialBook()]).then(() => render())
 
 start()
