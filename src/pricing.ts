@@ -1,10 +1,23 @@
 // What the tokens would cost at published list prices, and what the agent recorded.
 //
 // The official book is models.dev's snapshot (MIT, see src/price-book.ts): list prices per
-// 1M tokens, committed with the plugin so nothing is fetched at runtime. The person can add
-// their own rates for models the book does not carry (or whose vendor publishes elsewhere),
-// and import a book from elsewhere; those overrides win over the official rates.
+// 1M tokens, committed with the plugin as the offline fallback. A manual sync can replace
+// it with a newer plugin-local snapshot. The person can add their own rates for models the
+// book does not carry (or whose vendor publishes elsewhere), and import a book from
+// elsewhere; those overrides win over the official rates.
 import { PRICE_BARE, PRICE_BOOK, PRICE_FAMILIES, type Prices } from './price-book'
+
+export interface PriceBook {
+  models: Record<string, Prices>
+  families: Record<string, string>
+  bare: Record<string, string>
+}
+
+export const BUNDLED_PRICE_BOOK: PriceBook = {
+  models: PRICE_BOOK,
+  families: PRICE_FAMILIES,
+  bare: PRICE_BARE
+}
 
 // A type alias, not an interface: the frame's storage takes a JsonValue, and only type
 // aliases carry an implicit index signature.
@@ -56,7 +69,8 @@ function bareId(model: string): string {
  */
 export function resolvePrice(
   model: string | null | undefined,
-  overrides: Record<string, PriceRates> = {}
+  overrides: Record<string, PriceRates> = {},
+  book: PriceBook = BUNDLED_PRICE_BOOK
 ): ResolvedPrice {
   const id = (model ?? '').trim()
   if (id === '') {
@@ -66,21 +80,21 @@ export function resolvePrice(
   if (override !== undefined) {
     return { rates: override, source: 'override', key: id, model: id }
   }
-  const official = PRICE_BOOK[id]
+  const official = book.models[id]
   if (official !== undefined) {
     return { rates: toRates(official), source: 'official', key: id, model: id }
   }
   const bare = bareId(id)
-  const byBare = PRICE_BARE[bare]
+  const byBare = book.bare[bare]
   if (byBare !== undefined) {
-    const prices = PRICE_BOOK[byBare]
+    const prices = book.models[byBare]
     if (prices !== undefined) {
       return { rates: toRates(prices), source: 'official', key: byBare, model: id }
     }
   }
-  const family = PRICE_FAMILIES[bare] ?? PRICE_FAMILIES[id]
+  const family = book.families[bare] ?? book.families[id]
   if (family !== undefined) {
-    const prices = PRICE_BOOK[family]
+    const prices = book.models[family]
     if (prices !== undefined) {
       return { rates: toRates(prices), source: 'family', key: family, model: id }
     }
@@ -115,12 +129,16 @@ export interface ApiValue {
 }
 
 /** What a session's steps would cost at list prices. */
-export function apiValue(usages: readonly PricedUsage[], overrides: Record<string, PriceRates> = {}): ApiValue {
+export function apiValue(
+  usages: readonly PricedUsage[],
+  overrides: Record<string, PriceRates> = {},
+  book: PriceBook = BUNDLED_PRICE_BOOK
+): ApiValue {
   let value = 0
   const missing = new Set<string>()
   const byModel = new Map<string, number>()
   for (const usage of usages) {
-    const resolved = resolvePrice(usage.model, overrides)
+    const resolved = resolvePrice(usage.model, overrides, book)
     if (resolved.rates === null) {
       if (usage.model !== null && usage.model !== undefined && usage.model !== '') {
         missing.add(usage.model)
@@ -143,13 +161,17 @@ export function apiValue(usages: readonly PricedUsage[], overrides: Record<strin
 }
 
 /** The price book's own entries, for the search box: id -> rates. */
-export function searchPrices(query: string, limit = 8): { id: string; rates: PriceRates }[] {
+export function searchPrices(
+  query: string,
+  limit = 8,
+  book: PriceBook = BUNDLED_PRICE_BOOK
+): { id: string; rates: PriceRates }[] {
   const needle = query.trim().toLowerCase()
   const hits: { id: string; rates: PriceRates }[] = []
   if (needle === '') {
     return hits
   }
-  for (const [id, prices] of Object.entries(PRICE_BOOK)) {
+  for (const [id, prices] of Object.entries(book.models)) {
     if (id.toLowerCase().includes(needle)) {
       hits.push({ id, rates: toRates(prices) })
       if (hits.length >= limit) {
@@ -161,10 +183,10 @@ export function searchPrices(query: string, limit = 8): { id: string; rates: Pri
 }
 
 /** The family names the book knows, for the search box's second suggestion. */
-export function searchFamilies(query: string, limit = 5): string[] {
+export function searchFamilies(query: string, limit = 5, book: PriceBook = BUNDLED_PRICE_BOOK): string[] {
   const needle = query.trim().toLowerCase()
   const hits: string[] = []
-  for (const family of Object.keys(PRICE_FAMILIES)) {
+  for (const family of Object.keys(book.families)) {
     if (family.toLowerCase().includes(needle)) {
       hits.push(family)
       if (hits.length >= limit) {

@@ -4,9 +4,11 @@ import {
   apiValue,
   parsePriceBook,
   resolvePrice,
+  searchFamilies,
   searchPrices,
   toPriceBook,
-  valueOf
+  valueOf,
+  type PriceBook
 } from './pricing'
 
 test('the official book prices the makers own models', () => {
@@ -31,6 +33,33 @@ test('the official book prices the makers own models', () => {
   const family = resolvePrice('claude-sonnet')
   assert.equal(family.source, 'family')
   assert.ok(family.rates !== null)
+})
+
+test('a supplied official book drives exact, bare, family, and search lookups', () => {
+  const book: PriceBook = {
+    models: {
+      'vendor/fresh': [1, 2, 3, 4],
+      'vendor/family-new': [5, 6, 7, 8]
+    },
+    families: { family: 'vendor/family-new' },
+    bare: { fresh: 'vendor/fresh' }
+  }
+  assert.deepEqual(resolvePrice('vendor/fresh', {}, book).rates, { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 })
+  assert.equal(resolvePrice('fresh', {}, book).key, 'vendor/fresh')
+  assert.equal(resolvePrice('family', {}, book).key, 'vendor/family-new')
+  assert.equal(resolvePrice('family', {}, book).source, 'family')
+  assert.deepEqual(searchPrices('fresh', 5, book), [
+    { id: 'vendor/fresh', rates: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 } }
+  ])
+  assert.deepEqual(searchFamilies('family', 5, book), ['family'])
+  const override = { input: 9, output: 9, cacheRead: 9, cacheWrite: 9 }
+  assert.equal(resolvePrice('vendor/fresh', { 'vendor/fresh': override }, book).source, 'override')
+  const value = apiValue(
+    [{ model: 'fresh', input: 1_000_000, output: 0, reasoning: 0, cacheRead: 0, cacheWrite: 0 }],
+    {},
+    book
+  )
+  assert.equal(value.value, 1)
 })
 
 test('a model nobody publishes a rate for has no price', () => {
