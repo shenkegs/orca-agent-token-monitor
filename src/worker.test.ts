@@ -3,6 +3,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 
@@ -12,7 +13,8 @@ const NOW = Date.now()
 const NO_SOURCES = {
   opencodeDbPath: 'C:/nonexistent/opencode.db',
   piSessionsDir: 'C:/nonexistent/pi-sessions',
-  ompSessionsDir: 'C:/nonexistent/omp-sessions'
+  ompSessionsDir: 'C:/nonexistent/omp-sessions',
+  orcaSessionDbPath: 'C:/nonexistent/agent-session-domain.db'
 }
 
 function session(overrides: Record<string, unknown> = {}) {
@@ -34,6 +36,22 @@ function session(overrides: Record<string, unknown> = {}) {
 
 function history(sessions: unknown[], truncated = false) {
   return { sessions, truncated }
+}
+
+function writeOrcaDb(
+  dbPath: string,
+  records: readonly { sessionId: string; recordJson: string }[]
+): void {
+  const db = new DatabaseSync(dbPath)
+  try {
+    db.exec('CREATE TABLE agent_session_records (session_id TEXT PRIMARY KEY, record_json TEXT NOT NULL)')
+    const insert = db.prepare('INSERT INTO agent_session_records (session_id, record_json) VALUES (?, ?)')
+    for (const record of records) {
+      insert.run(record.sessionId, record.recordJson)
+    }
+  } finally {
+    db.close()
+  }
 }
 
 test('reads Agent Session History, groups by agent and reports a live status bar', async () => {
@@ -188,6 +206,152 @@ test('omp transcript usage merges with the host row by session uuid', async () =
     assert.equal(snap?.focused?.totalTokens, 15)
     assert.equal(snap?.focused?.lastStepRate, 5)
     assert.equal(snap?.focused?.modelUsage?.[0]?.model, 'acme/gpt-x')
+  } finally {
+    await worker.deactivate()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('pi transcript usage merges with the host row through the Orca id map', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atm-worker-pi-map-'))
+  const nativeId = '11111111-1111-4111-8111-111111111111'
+  const orcaId = 'orca-pi-session'
+  const sessionsDir = join(dir, 'sessions')
+  const folder = join(sessionsDir, '--P--My_Workspace-demo--')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, `2026-12-01T10-00-00-000Z_${nativeId}.jsonl`)
+  const now = Date.now()
+  const lines = [
+    { type: 'session', version: 3, id: nativeId, cwd: 'P:/work' },
+    {
+      type: 'message',
+      timestamp: new Date(now - 1000).toISOString(),
+      message: { role: 'user', content: [{ type: 'text', text: 'Native Pi title' }] }
+    },
+    {
+      type: 'message',
+      timestamp: new Date(now).toISOString(),
+      message: {
+        role: 'assistant',
+        model: 'stepfun-cn/step-5',
+        usage: { input: 100, output: 40, cacheRead: 900, cacheWrite: 0, totalTokens: 1040, cost: { total: 0.01 } }
+      }
+    }
+  ]
+  writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+  const orcaDb = join(dir, 'agent-session-domain.db')
+  writeOrcaDb(orcaDb, [
+    {
+      sessionId: orcaId,
+      recordJson: JSON.stringify({ provider: 'pi', providerHandleChain: [{ handle: { nativeId: file } }] })
+    }
+  ])
+  const host = mockHost({
+    capabilities: ['history:read', 'agent:read', 'settings:own'],
+    settings: { ...NO_SOURCES, piSessionsDir: sessionsDir, orcaSessionDbPath: orcaDb },
+    results: {
+      'agent.listSessions': history([
+        session({ sessionId: orcaId, agent: 'pi', title: 'Host Pi title', totalTokens: 999, messageCount: 99 })
+      ]),
+      'agents.list': {
+        agents: [
+          { terminalId: 't1', title: 'pi', agent: 'pi', state: 'working', stateStartedAt: now, sessionId: orcaId }
+        ]
+      }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    const snap = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(snap?.sessionCount, 1, 'mapped native and host rows are one session')
+    assert.equal(snap?.focused?.sessionId, orcaId, 'the panel keeps Orca id for selection and resume')
+    assert.equal(snap?.focused?.nativeSessionId, nativeId, 'the native id stays available for source reads')
+    assert.equal(snap?.focused?.title, 'Native Pi title')
+    assert.equal(snap?.focused?.workspaceId, 'ws_1')
+    assert.equal(snap?.focused?.branch, 'main')
+    assert.equal(snap?.focused?.file, file)
+    assert.equal(snap?.focused?.inputTokens, 100)
+    assert.equal(snap?.focused?.outputTokens, 40)
+    assert.equal(snap?.focused?.totalTokens, 1040)
+    assert.equal(snap?.focused?.modelUsage?.[0]?.model, 'stepfun-cn/step-5')
+    assert.equal(snap?.steps.length, 1)
+  } finally {
+    await worker.deactivate()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('opencode steps merge by native id while the panel keeps the Orca id', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atm-worker-opencode-map-'))
+  const nativeId = 'ses_native'
+  const orcaId = 'orca-opencode-session'
+  const opencodeDb = join(dir, 'opencode.db')
+  const now = Date.now()
+  const db = new DatabaseSync(opencodeDb)
+  try {
+    db.exec(`CREATE TABLE session_v2 (
+      id TEXT PRIMARY KEY, title TEXT, model TEXT, cost REAL,
+      tokens_input INTEGER NOT NULL DEFAULT 0, tokens_output INTEGER NOT NULL DEFAULT 0,
+      tokens_reasoning INTEGER NOT NULL DEFAULT 0, tokens_cache_read INTEGER NOT NULL DEFAULT 0,
+      tokens_cache_write INTEGER NOT NULL DEFAULT 0, time_updated INTEGER NOT NULL)`)
+    db.exec(`CREATE TABLE session_message (
+      id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER,
+      time_created INTEGER, time_updated INTEGER, data TEXT)`)
+    db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, 0, 100, 50, 10, 2000, 0, ?)').run(
+      nativeId,
+      'Native OpenCode title',
+      'null',
+      now
+    )
+    db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      'm1',
+      nativeId,
+      'assistant',
+      1,
+      now - 3000,
+      now - 900,
+      JSON.stringify({
+        time: { created: now - 3000, firstToken: now - 2600, streamed: now - 1000, completed: now - 900 },
+        tokens: { input: 100, output: 50, reasoning: 10, cache: { read: 2000, write: 0 } },
+        model: { id: 'u-plan/u2-flash' },
+        cost: 0.002
+      })
+    )
+  } finally {
+    db.close()
+  }
+  const orcaDb = join(dir, 'agent-session-domain.db')
+  writeOrcaDb(orcaDb, [
+    {
+      sessionId: orcaId,
+      recordJson: JSON.stringify({ provider: 'opencode2', providerHandleChain: [{ handle: { nativeId } }] })
+    }
+  ])
+  const host = mockHost({
+    capabilities: ['history:read', 'agent:read', 'settings:own'],
+    settings: { ...NO_SOURCES, opencodeDbPath: opencodeDb, orcaSessionDbPath: orcaDb },
+    results: {
+      'agent.listSessions': history([
+        session({ sessionId: orcaId, agent: 'opencode2', title: 'Host OpenCode title', totalTokens: 999, messageCount: 99 })
+      ]),
+      'agents.list': {
+        agents: [
+          { terminalId: 't1', title: 'opencode', agent: 'opencode2', state: 'working', stateStartedAt: now, sessionId: orcaId }
+        ]
+      }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    const snap = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(snap?.sessionCount, 1, 'mapped native and host rows are one session')
+    assert.equal(snap?.focused?.sessionId, orcaId)
+    assert.equal(snap?.focused?.nativeSessionId, nativeId)
+    assert.equal(snap?.focused?.title, 'Native OpenCode title')
+    assert.equal(snap?.focused?.totalTokens, 2160)
+    assert.equal(snap?.focused?.modelUsage?.[0]?.model, 'u-plan/u2-flash')
+    assert.equal(snap?.steps.length, 1)
+    assert.equal(snap?.focused?.lastStepRate, 30, 'steps are read with the native id')
   } finally {
     await worker.deactivate()
     rmSync(dir, { recursive: true, force: true })

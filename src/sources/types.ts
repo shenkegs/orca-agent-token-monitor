@@ -5,6 +5,8 @@ import type { StepStat } from '../protocol'
 
 export interface RawSession {
   sessionId: string
+  /** The id the native source uses when Orca uses a different session id. */
+  nativeSessionId?: string
   /** The agent family the row belongs to, e.g. "opencode", "pi", "omp". */
   agent: string
   title: string

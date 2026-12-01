@@ -17,6 +17,7 @@
 import type { Disposable, OrcaWorkerApi } from 'orca/worker'
 import type { AgentSessionStat, AgentSummary, MonitorSnapshot, SessionState, StepStat } from './protocol'
 import { ompSessions, ompSteps, ompModelUsage, defaultOmpSessionsDir } from './sources/omp'
+import { orcaSessionIdentities, defaultOrcaSessionDbPath } from './sources/orca'
 import { opencodeSessions, opencodeSteps, opencodeModelUsage, defaultOpencodeDbPath } from './sources/opencode'
 import { piSessions, piSteps, piModelUsage, defaultPiSessionsDir } from './sources/pi'
 import type { ModelUsage, RawSession } from './sources/types'
@@ -49,6 +50,7 @@ interface Settings {
   opencodeDbPath: string
   piSessionsDir: string
   ompSessionsDir: string
+  orcaSessionDbPath: string
 }
 
 interface PaneState {
@@ -78,7 +80,8 @@ const DEFAULTS: Settings = {
   showStatusBar: true,
   opencodeDbPath: '',
   piSessionsDir: '',
-  ompSessionsDir: ''
+  ompSessionsDir: '',
+  orcaSessionDbPath: ''
 }
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
@@ -94,7 +97,7 @@ function pathSetting(value: unknown): string {
 }
 
 async function readSettings(orca: OrcaWorkerApi): Promise<Settings> {
-  const [poll, fast, window, max, idle, showIdle, showBar, opencodeDb, piDir, ompDir] = await Promise.all([
+  const [poll, fast, window, max, idle, showIdle, showBar, opencodeDb, piDir, ompDir, orcaDb] = await Promise.all([
     orca.settings.get('pollIntervalMs'),
     orca.settings.get('fastPoll'),
     orca.settings.get('speedWindowMs'),
@@ -104,7 +107,8 @@ async function readSettings(orca: OrcaWorkerApi): Promise<Settings> {
     orca.settings.get('showStatusBar'),
     orca.settings.get('opencodeDbPath'),
     orca.settings.get('piSessionsDir'),
-    orca.settings.get('ompSessionsDir')
+    orca.settings.get('ompSessionsDir'),
+    orca.settings.get('orcaSessionDbPath')
   ])
   return {
     pollIntervalMs: clampInt(poll, DEFAULTS.pollIntervalMs, 500, 60_000),
@@ -116,7 +120,8 @@ async function readSettings(orca: OrcaWorkerApi): Promise<Settings> {
     showStatusBar: typeof showBar === 'boolean' ? showBar : DEFAULTS.showStatusBar,
     opencodeDbPath: pathSetting(opencodeDb),
     piSessionsDir: pathSetting(piDir),
-    ompSessionsDir: pathSetting(ompDir)
+    ompSessionsDir: pathSetting(ompDir),
+    orcaSessionDbPath: pathSetting(orcaDb)
   }
 }
 
@@ -268,7 +273,7 @@ async function stepsFor(row: AgentSessionStat, settings: Settings): Promise<Step
   try {
     switch (row.agent) {
       case 'opencode':
-        return await opencodeSteps(settings.opencodeDbPath || defaultOpencodeDbPath(), row.sessionId)
+        return await opencodeSteps(settings.opencodeDbPath || defaultOpencodeDbPath(), row.nativeSessionId ?? row.sessionId)
       case 'pi':
         return row.file ? await piSteps(row.file) : []
       case 'omp':
@@ -286,7 +291,10 @@ async function modelUsageFor(row: AgentSessionStat, settings: Settings): Promise
   try {
     switch (row.agent) {
       case 'opencode':
-        return await opencodeModelUsage(settings.opencodeDbPath || defaultOpencodeDbPath(), row.sessionId)
+        return await opencodeModelUsage(
+          settings.opencodeDbPath || defaultOpencodeDbPath(),
+          row.nativeSessionId ?? row.sessionId
+        )
       case 'pi':
         return row.file ? await piModelUsage(row.file) : []
       case 'omp':
@@ -398,28 +406,45 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (pinnedSessionId !== null && !wanted.includes(pinnedSessionId)) {
       wanted.push(pinnedSessionId)
     }
-    const native = await collectNative(settings, wanted)
+    const identities = await orcaSessionIdentities(
+      settings.orcaSessionDbPath || defaultOrcaSessionDbPath(),
+      wanted
+    )
+    const nativeWanted = [...wanted, ...identities.map((identity) => identity.nativeId)]
+    const native = await collectNative(settings, nativeWanted)
 
-    // Native rows first, keyed by family and session; host rows then fill in workspace data
-    // or add agents no native source covers (claude, codex, gemini, ...).
+    // Native rows first, keyed by family and native id. Orca's own ids are different for pi,
+    // omp and opencode2; the read-only Orca session database supplies the translation.
     const merged = new Map<string, RawSession>()
     for (const row of native) {
       merged.set(`${normalizeAgent(row.agent)}:${row.sessionId}`, { ...row })
     }
     for (const row of host) {
       const family = normalizeAgent(row.agent)
-      const existing = merged.get(`${family}:${row.sessionId}`)
+      const exactKey = `${family}:${row.sessionId}`
+      const identity = identities.find(
+        (candidate) => candidate.sessionId === row.sessionId && normalizeAgent(candidate.agent) === family
+      )
+      const mappedKey = identity === undefined ? null : `${family}:${identity.nativeId}`
+      const existingKey = mappedKey !== null && merged.has(mappedKey) ? mappedKey : exactKey
+      const existing = merged.get(existingKey)
       if (existing !== undefined) {
-        // The same session from both sides: keep the native numbers, add what only Orca knows.
+        const nativeSessionId = existing.sessionId
+        merged.delete(existingKey)
+        // The panel, selection and resume all speak Orca ids; native source reads keep the id
+        // they actually use.
+        existing.sessionId = row.sessionId
+        existing.nativeSessionId = nativeSessionId
         existing.workspaceId = row.workspaceId
         existing.branch = row.branch
         if (existing.title === '' || existing.title === '(untitled session)') {
           existing.title = row.title
         }
         existing.streaming = existing.streaming === true || row.running
+        merged.set(exactKey, existing)
         continue
       }
-      merged.set(`${family}:${row.sessionId}`, {
+      merged.set(exactKey, {
         sessionId: row.sessionId,
         agent: row.agent,
         title: row.title,
@@ -457,6 +482,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       }
       rows.push({
         sessionId: row.sessionId,
+        nativeSessionId: row.nativeSessionId ?? null,
         agent: normalizeAgent(row.agent),
         title: row.title,
         workspaceId: row.workspaceId ?? null,
@@ -632,7 +658,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     orca.log(
       `agent-token-monitor: sources opencode=${settings.opencodeDbPath || defaultOpencodeDbPath()} pi=${
         settings.piSessionsDir || defaultPiSessionsDir()
-      } omp=${settings.ompSessionsDir || defaultOmpSessionsDir()}`
+      } omp=${settings.ompSessionsDir || defaultOmpSessionsDir()} orca=${
+        settings.orcaSessionDbPath || defaultOrcaSessionDbPath() || 'unavailable'
+      }`
     )
   })()
   void settingsReady.then(() => {

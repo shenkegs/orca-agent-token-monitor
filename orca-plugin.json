@@ -105,6 +105,13 @@
         "description": "Leave empty for ~/.omp/agent/sessions (PI_CODING_AGENT_DIR is honoured too). Reads live session transcripts, not the lagging stats.db index.",
         "type": "string",
         "default": ""
+      },
+      {
+        "key": "orcaSessionDbPath",
+        "title": "Orca session database path",
+        "description": "Leave empty for the active Orca profile's agent-session-domain.db. Used read-only to match Orca session ids to native pi, omp and opencode2 ids.",
+        "type": "string",
+        "default": ""
       }
     ]
   },

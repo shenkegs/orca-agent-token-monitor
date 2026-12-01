@@ -34,6 +34,8 @@ export interface ModelUsage {
 
 export interface AgentSessionStat {
   sessionId: string
+  /** The native source id when Orca's session id differs (pi, omp, opencode2). */
+  nativeSessionId?: string | null
   /** Agent kind exactly as Orca reports it, e.g. "opencode", "omp", "pi". */
   agent: string
   title: string
