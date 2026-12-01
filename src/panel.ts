@@ -44,6 +44,8 @@ let overrides: Record<string, PriceRates> = {}
 /** The active first-party book: a validated stored snapshot, or the bundled fallback. */
 let officialBook: PriceBook = BUNDLED_PRICE_BOOK
 let officialSnapshot: PriceBookSnapshot | null = null
+/** Changes when a fresh snapshot wins, so a late cache read cannot overwrite it. */
+let officialRevision = 0
 let priceSyncing = false
 /** While the price form is open the page stops rebuilding itself, so typing survives. */
 let pricesOpen = false
@@ -606,13 +608,27 @@ function officialSummary(): string {
     : priceSnapshotSummary(officialSnapshot)
 }
 
+function applyOfficialSnapshot(snapshot: PriceBookSnapshot): void {
+  officialSnapshot = snapshot
+  officialBook = snapshot
+  officialRevision += 1
+  totalsSignature = ''
+  modelsSignature = ''
+  updateLive()
+  updateOfficialSummaryUi()
+  updatePriceHits()
+}
+
 async function loadOfficialBook(): Promise<void> {
+  const revision = officialRevision
   try {
     const stored = await orca.storage.get(PRICE_SNAPSHOT_KEY)
+    if (revision !== officialRevision) {
+      return
+    }
     const snapshot = parsePriceBookSnapshot(stored)
     if (snapshot !== null) {
-      officialSnapshot = snapshot
-      officialBook = snapshot
+      applyOfficialSnapshot(snapshot)
     }
   } catch {
     // A missing or unreadable snapshot leaves the bundled book active.
@@ -647,13 +663,7 @@ async function syncOfficialPrices(): Promise<void> {
   showPriceNote('Fetching the latest first-party prices from models.dev…')
   try {
     const result = await orca.plugin.request('prices.sync')
-    officialSnapshot = result.snapshot
-    officialBook = result.snapshot
-    totalsSignature = ''
-    modelsSignature = ''
-    updateLive()
-    updateOfficialSummaryUi()
-    updatePriceHits()
+    applyOfficialSnapshot(result.snapshot)
     showPriceNote(priceSyncResultText(result.count, result.persisted))
   } catch (error) {
     showPriceNote(priceSyncErrorText(error))

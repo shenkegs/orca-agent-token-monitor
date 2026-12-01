@@ -8,7 +8,7 @@
 2. **数据源只读。** 对 `opencode.db`、pi / omp 的 JSONL 只做 SELECT / 只读打开：不写入、不加锁、不 vacuum、不改 mtime 语义。
 3. **定价只用模型原厂挂牌价。** 第三方云 / 转售商（OpenRouter、Bedrock、Vertex、Azure、各类 plan）不进 `price-book.ts`；平台名下挂的别家模型条目按品牌词剔除，回落原厂。`src/price-book.ts` 是生成物，**永不手改**——改 `scripts/sync-prices.mjs` 再重跑。
 4. **能力最小化。** 能在现有 4 个 capability（`settings:own`、`storage:own`、`agent:read`、`history:read`）与 `trusted-worker` 内解决的，不加新权限——每加一项，**所有已装用户都要重新审批**。
-5. **不联网。** 插件运行时与测试都不访问网络；价格本随包分发。
+5. **不默认联网。** 插件运行时与测试不自动 / 后台访问网络；唯一例外是用户明确点击 **Sync models.dev** 时按需拉取官方价，价格本仍随包分发作为离线后备。
 
 ## 2. 面板 UI 规则（HTML frame 的特殊性，踩过的坑不要再踩）
 

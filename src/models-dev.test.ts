@@ -26,7 +26,11 @@ const api = {
         release_date: '2025-02-01'
       },
       'claude-sonnet': { cost: { input: 3, output: 15 } },
-      'broken-rate': { cost: { input: 'nope', output: 1 } }
+      'broken-rate': { cost: { input: 'nope', output: 1 } },
+      'gpt-empty-rate': { cost: { input: '', output: 1 } },
+      'gpt-boolean-rate': { cost: { input: true, output: 1 } },
+      'gpt-array-rate': { cost: { input: [], output: 1 } },
+      'gpt-negative-rate': { cost: { input: -1, output: 1 } }
     }
   },
   anthropic: {
@@ -58,6 +62,10 @@ test('models.dev sync keeps first-party brands and builds lookup maps', () => {
   assert.equal(snapshot.bare['claude-sonnet-4-6'], 'anthropic/claude-sonnet-4-6')
   assert.equal(snapshot.models['openai/claude-sonnet'], undefined)
   assert.equal(snapshot.models['openai/broken-rate'], undefined)
+  assert.equal(snapshot.models['openai/gpt-empty-rate'], undefined)
+  assert.equal(snapshot.models['openai/gpt-boolean-rate'], undefined)
+  assert.equal(snapshot.models['openai/gpt-array-rate'], undefined)
+  assert.equal(snapshot.models['openai/gpt-negative-rate'], undefined)
   assert.equal(snapshot.models['openrouter/openai/gpt-5'], undefined)
 })
 
@@ -74,6 +82,9 @@ test('a stored models.dev snapshot round-trips and corrupt values are rejected',
     parsePriceBookSnapshot({ ...snapshot, models: { 'openai/gpt-5': [1, 2, 3, 'bad'] } }),
     null
   )
+  assert.equal(parsePriceBookSnapshot({ ...snapshot, models: {}, families: {}, bare: {} }), null)
+  assert.equal(parsePriceBookSnapshot({ ...snapshot, retrievedAt: '2026-99-99' }), null)
+  assert.equal(parsePriceBookSnapshot({ ...snapshot, retrievedAt: '2026-02-30' }), null)
 })
 
 test('manual sync persists a fresh snapshot and reports its model count', async () => {

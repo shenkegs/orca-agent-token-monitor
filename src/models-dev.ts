@@ -75,19 +75,34 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function rateOf(value: unknown): number | null {
+  if (value === undefined) {
+    return 0
+  }
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
+}
+
 function ratesOf(model: Record<string, unknown>): Prices | null {
   if (!isRecord(model.cost)) {
     return null
   }
   const cost = model.cost
-  const input = Number(cost.input ?? 0)
-  const output = Number(cost.output ?? 0)
-  const cacheRead = Number(cost.cache_read ?? 0)
-  const cacheWrite = Number(cost.cache_write ?? 0)
-  if (![input, output, cacheRead, cacheWrite].every((value) => Number.isFinite(value))) {
+  const input = rateOf(cost.input)
+  const output = rateOf(cost.output)
+  const cacheRead = rateOf(cost.cache_read)
+  const cacheWrite = rateOf(cost.cache_write)
+  if ([input, output, cacheRead, cacheWrite].some((value) => value === null)) {
     return null
   }
-  return [input, output, cacheRead, cacheWrite]
+  return [input, output, cacheRead, cacheWrite] as Prices
+}
+
+function isCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false
+  }
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
 /** The model belongs to this provider, not to another maker sold through it. */
@@ -117,6 +132,9 @@ export function buildPriceBook(
 ): PriceBookSnapshot {
   if (!isRecord(api)) {
     throw new Error('models.dev returned an invalid price list')
+  }
+  if (!isCalendarDate(retrievedAt)) {
+    throw new Error('models.dev returned an invalid snapshot date')
   }
   const models: Record<string, Prices> = {}
   const families: Record<string, string> = {}
@@ -189,10 +207,13 @@ export function parsePriceBookSnapshot(value: unknown): PriceBookSnapshot | null
   if (!isRecord(value) || value.version !== 1 || value.source !== MODELS_DEV_SOURCE) {
     return null
   }
-  if (typeof value.retrievedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value.retrievedAt)) {
+  if (typeof value.retrievedAt !== 'string' || !isCalendarDate(value.retrievedAt)) {
     return null
   }
   if (!isRecord(value.models) || !isStringMap(value.families) || !isStringMap(value.bare)) {
+    return null
+  }
+  if (Object.keys(value.models).length === 0) {
     return null
   }
   const models: Record<string, Prices> = {}
