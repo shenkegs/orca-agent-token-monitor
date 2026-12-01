@@ -5,8 +5,14 @@
 
 ## [Unreleased]
 
+### 新增
+
+- **手动同步官方价**：Pricing 配置新增 **Sync models.dev** 按钮，仅在点击时联网拉取最新 models.dev 原厂挂牌价；成功后立即更新快照日期、模型数、API value、模型分账与官方价搜索，失败时保留当前价格本并显示错误。
+- **运行时官方价缓存**：手动同步结果存入 `storage:own` 的 `prices.official.v1`，后续打开直接复用；缓存缺失或损坏时回退到随插件提交的 `src/price-book.ts`。个人覆盖值仍优先于官方价，导入 / 导出行为不变；发布脚本与运行时同步共用同一个原厂过滤器。
+
 ### 修复
 
+- **定价覆盖即时刷新**：保存或删除个人费率后，会话统计与模型分账立即按新费率重算，不必等待下一次快照或关闭定价表单。
 - **Orca / 原生会话合并**：只读当前 Orca profile 的 `agent-session-domain.db`，把 Orca 为 pi、omp、opencode2 分配的会话 id 映射到 agent 原生 id。面板、手动选择与 resume 继续使用 Host API 返回的会话 id，原生用量、模型、成本和步骤则正确合并，不再出现同一会话两行或焦点落到滞后 Host 行的问题；当前 pane、手动 pin 和最近历史会话都使用同一套映射。
 - **omp 状态事件识别**：`agent.status.changed` 返回 Orca 会话 id 时先归一化为 agent 原生 id，自动焦点能跟随 omp pane；较新的状态事件不会被旧快照或乱序事件覆盖。
 - **Pi 当前 pane 识别**：`agents.list` 和状态事件可能返回 Pi transcript 路径；现在归一化为文件名 UUID，并让焦点与 pane 状态同时匹配 Host 会话 id 和 `nativeSessionId`，当前 Pi 会话不会再被旧 omp pane 抢走。
@@ -17,7 +23,7 @@
 ### 变更
 
 - 新增 `orcaSessionDbPath` 设置（默认使用当前 Orca profile）；数据库缺失、旧版本 Orca 或记录异常时安全回退。
-- 刷新 models.dev 原厂挂牌价快照（219 个模型 / 20 家厂商），新增 `stepfun/step-5`，`stepfun-cn/step-5` 可按裸模型 id 命中官方价。
+- 刷新 models.dev 原厂挂牌价快照（219 个模型 / 20 家厂商），新增 `stepfun/step-5`，`stepfun-cn/step-5` 可按裸模型 id 命中官方价；发布脚本与运行时手动同步共用同一个过滤器。
 - **Session details**：会话统计从 `Session totals` 改为四列两行紧凑矩阵，标签缩写为 `IN / OUT / THINK / CACHE / TOTAL / TTFT / API / BILLED`，次要备注合并为一行；窄侧栏自动回退两列。
 
 ## [0.5.0] - 2026-12-01

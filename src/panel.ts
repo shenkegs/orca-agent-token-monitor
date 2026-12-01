@@ -672,7 +672,8 @@ async function persistOverrides(next: Record<string, PriceRates>): Promise<void>
     showPriceNote('The rates could not be saved; they last until the panel closes.')
   }
   totalsSignature = ''
-  updatePriceSummary()
+  modelsSignature = ''
+  updateLive()
   const box = element('atm-overrides')
   if (box !== null) {
     box.innerHTML = overridesHtml()

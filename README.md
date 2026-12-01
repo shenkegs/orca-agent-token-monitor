@@ -108,7 +108,7 @@ Orca session DB     $ORCA_USER_DATA_PATH/agent-session-domain.db（只读）
 
 ### 默认价格：只收模型原厂
 
-`src/price-book.ts` 是 models.dev 的官方挂牌价快照（MIT），由 `node scripts/sync-prices.mjs` 生成，随插件提交，运行时**不联网**。
+`src/price-book.ts` 是 models.dev 的官方挂牌价快照（MIT），由 `node scripts/sync-prices.mjs` 生成，随插件提交，作为离线后备。发布脚本与面板手动同步共用同一个原厂过滤器；运行时不会自动联网，只有点击 **Sync models.dev** 才拉取最新价格。
 
 **只包含模型原厂自己的 API 价格**——OpenAI、Anthropic、Google、Moonshot/Kimi、DeepSeek、Mistral、智谱、MiniMax、StepFun、xAI、Meta、Cohere、阿里 Qwen、字节系等 20 家。第三方云与转售商（OpenRouter、Bedrock、Vertex、Azure、各类 coding plan / token plan）**一律不收**：它们卖别家模型时按自己的价卖，而「token 的价格」应该是模型原厂的定价。平台里挂的别家模型条目也按品牌词剔除（`alibaba-cn/deepseek-r1` 这种平台价不要，回落到 `deepseek/deepseek-r1` 的原厂价）。
 
@@ -127,13 +127,16 @@ Orca session DB     $ORCA_USER_DATA_PATH/agent-session-domain.db（只读）
 
 | 能力 | 说明 |
 | --- | --- |
+| 同步官方价 | **Sync models.dev** 按需拉取最新原厂价；成功立即重算 API value / 模型分账 / 搜索，失败保留当前价格本并显示错误 |
 | 搜索官方价 | 输入模型名/家族名，列出官方四档费率，点一下填入表单 |
 | 手填 | 模型 id + input/output/cache read/cache write（每 1M token 的美元价） |
 | 覆盖表 | 已保存的覆盖值列表，可单个删除 |
 | 导入 | 粘贴或选择 JSON 文件；两种格式都认：`{"p/m":[in,out,cr,cw]}` 或 `{"p/m":{"input":1,...}}` |
 | 导出 | 复制你的覆盖值 JSON 到剪贴板 |
 
-覆盖值存在插件自己的 storage（`storage:own`）里，跨会话、跨重启保留；官方价格本永不被改动。
+覆盖值存在插件自己的 storage（`storage:own`）里，跨会话、跨重启保留；官方价格本永不被覆盖值改动。
+
+手动同步成功后的官方快照也存于 `storage:own` 的 `prices.official.v1`，下次打开直接使用；该缓存缺失或损坏时回退到随插件提交的 `src/price-book.ts`。同步失败不会清空旧缓存，个人覆盖值始终优先于官方价，导入 / 导出行为不变。
 
 > 表单打开时面板暂停实时刷新（免得打字被打断），关掉即恢复。
 
@@ -183,7 +186,7 @@ src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```powershell
 orca plugin dev load .        # 加载为开发插件（一次审批）
 orca plugin dev watch .       # 修改即重载 + 日志
-orca plugin test .            # 45 个测试：worker×13、stats×5、speed×4、定价×9、数据源×13、panel×1
+orca plugin test .            # 54 个测试 / 8 个测试文件（worker、pricing、panel、stats、speed、数据源）
 orca plugin check .           # 校验清单与权限
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png
