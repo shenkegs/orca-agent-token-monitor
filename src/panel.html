@@ -417,14 +417,61 @@
         flex-direction: column;
         gap: 8px;
       }
+      .atm-steps-chart-wrap {
+        position: relative;
+      }
       .atm-steps-chart {
         width: 100%;
         height: 36px;
         display: block;
       }
-      .atm-steps-chart rect {
+      .atm-steps-chart rect.atm-step-bar {
         fill: var(--orca-primary);
-        opacity: 0.75;
+        opacity: 0.45;
+      }
+      /* The newest step: the one the headline above shows. */
+      .atm-steps-chart rect.atm-step-bar--last {
+        fill: var(--tier, var(--orca-primary));
+        opacity: 1;
+      }
+      /* The tip over a bar: that step in full. */
+      .atm-step-tip {
+        position: absolute;
+        bottom: calc(100% + 6px);
+        left: 0;
+        transform: translateX(-50%);
+        z-index: 4;
+        width: max-content;
+        max-width: 100%;
+        padding: 5px 8px;
+        border-radius: 6px;
+        border: 1px solid var(--orca-border);
+        background: var(--orca-popover, var(--orca-card));
+        color: var(--orca-popover-foreground, var(--orca-foreground));
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+        font-size: 10.5px;
+        line-height: 1.5;
+        pointer-events: none;
+      }
+      .atm-tip-line {
+        display: block;
+      }
+      .atm-tip-head {
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .atm-tip-body {
+        white-space: normal;
+        word-break: break-word;
+      }
+      .atm-tip-dim {
+        color: var(--orca-muted-foreground);
+      }
+      .atm-step-empty {
+        font-size: 11px;
+        color: var(--orca-muted-foreground);
       }
       .atm-step-list {
         display: flex;

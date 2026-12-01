@@ -2,9 +2,52 @@
   "manifestVersion": 2,
   "id": "agent-token-monitor",
   "name": "Agent Token Monitor",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "license": "MIT",
-  "description": "Live tokens/second for the current Orca agent session — opencode, pi, omp or any agent Orca tracks — with per-step rates, token breakdowns and list-price costing you can configure.",
+  "description": "Live tokens/second for the agent session you are in: measured per-step rates, IN/OUT/THINK/CACHE totals, TTFT and cost for OpenCode, pi, omp or any agent Orca tracks — read straight from the agent's own store, never estimated. Costs use each model's own published list price (models.dev), and you can search, override or import your own rates.",
+  "author": {
+    "name": "shenkegs",
+    "url": "https://github.com/shenkegs"
+  },
+  "repository": "https://github.com/shenkegs/orca-agent-token-monitor",
+  "homepage": "https://github.com/shenkegs/orca-agent-token-monitor",
+  "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "The Agent Token Monitor panel in Orca: 129 tokens per second for the current session, per-step rate bars, session totals and official list-price costing."
+  },
+  "screenshots": [
+    {
+      "path": "assets/screenshot-live.png",
+      "alt": "The panel following the session in the current pane: 54.7 tokens per second from the last completed step, with the session picker below.",
+      "caption": "The session you are working in, followed automatically",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshot-steps.png",
+      "alt": "Per-step rate bars and the four steps before the newest one of an omp session: 129 tokens per second, 322 steps, peak 225 tokens per second.",
+      "caption": "Every finished step, with its own measured rate",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshot-models.png",
+      "alt": "A per-model breakdown of one session: six models with their step count, step and token share, cache hit rate, average rate, tokens used and list-price value.",
+      "caption": "One session, six models, split by share, cache hit and value",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshot-pricing.png",
+      "alt": "The pricing configuration: official models.dev list prices, a search over the book, manual rates, overrides and import or export.",
+      "caption": "Official list prices, with your own rates on top",
+      "theme": "dark"
+    },
+    {
+      "path": "assets/screenshot-light.png",
+      "alt": "The same panel in the light Orca theme, showing a pi session at 94 tokens per second with 878 steps.",
+      "caption": "Follows the Orca theme, light or dark",
+      "theme": "light"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.259"
   },

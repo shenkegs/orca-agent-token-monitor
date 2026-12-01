@@ -93,6 +93,24 @@ export function formatDuration(ms: number | null | undefined): string {
   return `${Math.round(ms)}ms`
 }
 
+/** One step's token counts, as the panel reads them: `in 767 · out 756 · think 449 · cache 94.2k`. */
+export function stepTokens(step: {
+  input: number
+  output: number
+  reasoning: number
+  cacheRead: number
+}): string {
+  const out = step.output + step.reasoning
+  const parts = [`in ${formatTokens(step.input)}`, `out ${formatTokens(out)}`]
+  if (step.reasoning > 0) {
+    parts.push(`think ${formatTokens(step.reasoning)}`)
+  }
+  if (step.cacheRead > 0) {
+    parts.push(`cache ${formatTokens(step.cacheRead)}`)
+  }
+  return parts.join(' · ')
+}
+
 /** One model's share of a session's tokens. */
 export interface ModelUsage {
   model: string

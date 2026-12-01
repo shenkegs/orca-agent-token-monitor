@@ -13,7 +13,7 @@
 // lists jump (new markup, lost scroll). What changes on every snapshot is patched in.
 import type { OrcaFrameApi } from 'orca/frame'
 import { PRICE_BOOK_RETRIEVED } from './price-book'
-import { formatCost, formatDuration, formatRate, formatTokens, headlineRate, modelUsage, tierOf } from './stats'
+import { formatCost, formatDuration, formatRate, formatTokens, headlineRate, modelUsage, stepTokens, tierOf } from './stats'
 import {
   BUNDLED_PRICE_BOOK,
   apiValue,
@@ -371,7 +371,7 @@ function sessionShellHtml(snapshot: MonitorSnapshot, width: number): string {
         <div class="atm-speed-note" id="atm-note"></div>
       </section>
       <div id="atm-picker-slot">${sessionPickerHtml(snapshot)}</div>
-      <section class="atm-steps" id="atm-steps">${stepsHtml(snapshot.steps, width)}</section>
+      <section class="atm-steps" id="atm-steps">${stepsHtml(snapshot.steps, width, tier)}</section>
       <div class="atm-block-head"><span>Session details</span></div>
       <div id="atm-totals">${totalsHtml(focused, snapshot.steps)}</div>
       <div id="atm-models">${modelsHtml(focused, snapshot.steps)}</div>
@@ -468,14 +468,15 @@ function updateLive(): void {
   }
   const lastStep = snapshot.steps[snapshot.steps.length - 1] ?? null
   const subtitle = [focused.model, focused.branch].filter((part) => typeof part === 'string' && part !== '').join(' · ')
+  const lastRate = lastStep?.rate ?? null
   const note = [
-    lastStep?.rate !== null && lastStep?.rate !== undefined ? 'last completed step' : 'live estimate',
-    lastStep?.rate !== null && lastStep?.rate !== undefined ? `${formatRate(lastStep.rate)} t/s` : null,
-    lastStep?.durationMs != null ? formatDuration(lastStep.durationMs) : null,
-    focused.messageCount > 0 ? `${focused.messageCount} msgs` : null,
-    subtitle === '' ? null : subtitle
+    lastRate !== null ? 'last completed step' : 'live estimate',
+    lastRate !== null ? `${formatRate(lastRate)} t/s` : null,
+    lastStep !== null && lastStep.durationMs != null ? formatDuration(lastStep.durationMs) : null,
+    lastStep !== null ? stepTokens(lastStep) : null,
+    focused.messageCount > 0 ? `${focused.messageCount} msgs` : null
   ]
-    .filter((part) => part !== null && part !== undefined)
+    .filter((part): part is string => part !== null && part !== undefined)
     .join(' · ')
   const noteEl = document.getElementById('atm-note')
   if (noteEl !== null) {
@@ -495,7 +496,7 @@ function updateLive(): void {
     const signature = snapshot.steps.map((step) => `${step.at}:${step.rate ?? ''}`).join('|')
     if (signature !== stepsSignature) {
       stepsSignature = signature
-      steps.innerHTML = stepsHtml(snapshot.steps, chartWidth)
+      steps.innerHTML = stepsHtml(snapshot.steps, chartWidth, tier)
     }
   }
 
@@ -837,6 +838,42 @@ function selectSession(sessionId: string | null): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------
+// The chart's hover tip: the step under the pointer, in full
+
+/** The tip over the chart's bars: the step under the pointer, in full. */
+function showStepTip(bar: Element | null): void {
+  const tip = element('atm-step-tip')
+  if (tip === null) {
+    return
+  }
+  if (bar === null) {
+    if (!tip.hidden) {
+      tip.hidden = true
+    }
+    return
+  }
+  const time = bar.getAttribute('data-time') ?? ''
+  const rate = bar.getAttribute('data-rate') ?? ''
+  const tokens = bar.getAttribute('data-tokens') ?? ''
+  const duration = bar.getAttribute('data-duration') ?? ''
+  const model = bar.getAttribute('data-model') ?? ''
+  tip.innerHTML = `<span class="atm-tip-line atm-tip-head">${esc(time)} · ${esc(rate)}</span>
+      <span class="atm-tip-line atm-tip-body">${esc(tokens)}</span>
+      <span class="atm-tip-line atm-tip-body atm-tip-dim">${esc(duration)}${model === '' ? '' : ` · ${esc(model)}`}</span>`
+  tip.hidden = false
+  const wrap = document.getElementById('atm-steps-chart-wrap')
+  if (wrap === null) {
+    return
+  }
+  const wrapBox = wrap.getBoundingClientRect()
+  const barBox = bar.getBoundingClientRect()
+  const center = barBox.left - wrapBox.left + barBox.width / 2
+  const half = tip.offsetWidth / 2
+  const left = Math.min(Math.max(center, half), Math.max(half, wrapBox.width - half))
+  tip.style.left = `${Math.round(left)}px`
+}
+
+// ---------------------------------------------------------------------------------------
 // Wiring
 
 function start(): void {
@@ -949,6 +986,14 @@ function start(): void {
     if (target instanceof HTMLElement && target.id === 'atm-price-search') {
       updatePriceHits()
     }
+  })
+  // The chart's tip: one delegated listener, so a rebuilt chart needs no new wiring.
+  document.addEventListener('mousemove', (event) => {
+    const target = event.target
+    if (!(target instanceof Element)) {
+      return
+    }
+    showStepTip(target.closest('.atm-steps-chart rect'))
   })
   document.addEventListener('change', (event) => {
     const target = event.target

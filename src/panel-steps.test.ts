@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import type { StepStat } from './protocol'
-import { stepsHtml } from './panel-steps'
+import { STEP_ROWS, stepsHtml } from './panel-steps'
 
 function step(index: number): StepStat {
   return {
@@ -11,18 +11,49 @@ function step(index: number): StepStat {
     cacheRead: 0,
     cacheWrite: 0,
     model: 'u-plan/u2-flash',
-    rate: 25,
+    rate: 25 + index,
     durationMs: 1000,
     ttftMs: null,
     cost: null
   }
 }
 
-test('steps: renders the latest eight rows while the chart keeps the latest forty', () => {
+test('steps: the chart keeps the latest forty and marks the newest bar', () => {
   const html = stepsHtml(Array.from({ length: 45 }, (_, index) => step(index)), 320)
-  assert.equal((html.match(/class="atm-step-row"/g) ?? []).length, 8)
   assert.equal((html.match(/<rect /g) ?? []).length, 40)
+  assert.equal((html.match(/atm-step-bar--last/g) ?? []).length, 1, 'one bar is the newest step')
+  const bars = html.slice(html.indexOf('<svg'))
+  const lastRect = bars.slice(bars.lastIndexOf('<rect '))
+  assert.ok(lastRect.includes('atm-step-bar--last'), 'the newest bar is the last one')
   assert.ok(html.includes('45 ·'), 'the header reports the complete step count')
-  assert.ok(html.includes('think 5'), 'each row keeps the actual reasoning token count')
-  assert.ok(html.includes('atm-rate">25.0 t/s'), 'each row shows its measured rate')
+})
+
+test('steps: the list shows the four steps before the newest, which the headline carries', () => {
+  const html = stepsHtml(Array.from({ length: 45 }, (_, index) => step(index)), 320)
+  const rows = html.slice(html.indexOf('<div class="atm-step-list">'))
+  assert.equal((rows.match(/class="atm-step-row"/g) ?? []).length, STEP_ROWS)
+  // The last step's rate is 69; the list starts one step earlier and keeps four.
+  assert.ok(rows.includes('68.0 t/s'), 'the newest listed step is the one before the headline')
+  assert.ok(rows.includes('65.0 t/s'), 'the list reaches four steps back')
+  assert.ok(!rows.includes('69.0 t/s'), 'the newest step is left out: the headline shows it')
+  assert.ok(!rows.includes('64.0 t/s'), 'the list stops at four steps')
+  assert.ok(rows.includes('think 5'), 'each row keeps the actual reasoning token count')
+})
+
+test('steps: a short session lists what it has and says where the newest one is', () => {
+  const html = stepsHtml([step(0), step(1)], 320)
+  const rows = html.slice(html.indexOf('<div class="atm-step-list">'))
+  assert.equal((rows.match(/class="atm-step-row"/g) ?? []).length, 1)
+  const alone = stepsHtml([step(0)], 320)
+  assert.ok(alone.includes('The newest step is the headline above.'))
+})
+
+test('steps: every bar carries the detail the hover tip shows', () => {
+  const html = stepsHtml([step(0)], 320, 'fast')
+  assert.ok(html.includes('data-tier="fast"'), 'the chart takes the tier of the headline')
+  assert.ok(html.includes('data-rate="25.0 t/s"'))
+  assert.ok(html.includes('data-tokens="in 10 · out 20 · think 5"'))
+  assert.ok(html.includes('data-duration="1.0s"'))
+  assert.ok(html.includes('data-model="u-plan/u2-flash"'))
+  assert.ok(html.includes('id="atm-step-tip"'), 'the tip lives with the chart')
 })

@@ -1,8 +1,24 @@
 # Agent Token Monitor
 
+![Agent Token Monitor](assets/cover.png)
+
 Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、Claude Code……任何 Orca 追踪的 agent，一个面板全览。界面按 [openchamber-token-meter](https://github.com/shenkegs/openchamber-token-meter) 的 token meter 设计：大号 t/s 头条、**按步统计**（速率柱状图 + 步骤行）、IN/OUT/THINK/CACHE/TTFT/API/BILLED 统计格、多模型分账、可配置定价。
 
 > 面板只显示**确认过的数字**——都是 agent 自己报的。没有实时曲线：agent 的存储只在一步完成时才写 token，插件拿不到流式数据，画出来的曲线只能是估算（原因见「为什么没有实时曲线」）。
+
+## 界面截图
+
+![实时会话](assets/screenshot-live.png)
+
+| 按步速率 | 多模型分账 |
+| --- | --- |
+| ![按步速率](assets/screenshot-steps.png) | ![多模型分账](assets/screenshot-models.png) |
+
+| 定价配置 | 浅色主题 |
+| --- | --- |
+| ![定价配置](assets/screenshot-pricing.png) | ![浅色主题](assets/screenshot-light.png) |
+
+> 截图是 Orca 里的实拍（`orca plugin shot`），不是效果图：数字来自当时正在跑的会话。
 
 ## 界面结构
 
@@ -12,11 +28,12 @@ Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、
 │                                              │
 │ 7.35  t/s                        ← 头条（实测）│
 │ Orca 插件资料准备                            │
-│ last completed step · 7.35 t/s · 5.4s · 536  │
+│ last completed step · 7.35 t/s · 5.4s ·      │ ← 最新一步的完整信息
+│ in 443 · out 247 · think 31 · cache 128k     │
 │                                              │
-│ Steps                   381 · avg 39.4 t/s    │ ← 最近 8 步明细
-│ ▂▃▅▂▇▃▁▄▆▂▃▅▇▂▁▃▅  ← 每步速率柱状图          │
-│ 19:29:10  39.7 t/s  in 443 · out 247 · 6.2s  │
+│ Steps                   381 · avg 39.4 t/s    │ ← 最新 4 步明细
+│ ▂▃▅▂▇▃▁▄▆▂▃▅▇▂▁▃▅  ← 每步速率柱状图          │   （最新一步用头条的配色标出）
+│ 19:29:10  39.7 t/s  in 443 · out 247 · 6.2s  │   鼠标悬停看每一步详情
 │ 19:28:59  40.8 t/s  in 295 · out 273 · 6.7s  │
 │ ──────────────────────────────────────────── │
 │ Session details                              │
@@ -33,8 +50,11 @@ Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、
 └──────────────────────────────────────────────┘
 ```
 
-- **头条**：优先显示**最近一个完成步骤的实测速率**（tokens ÷ 流式时长）；没有单步速率时显示按 token 增量测算的实时估算值。
-- **Steps 在最上面**：最近 40 步的速率柱状图 + **最近 8 步**明细（时间 / 实测速率 / in·out·think·cache 令牌 / 时长），令牌与耗时均来自 agent 自己报的字段，速率由完整生成 token 数除以耗时计算。
+- **头条 = 最新一步**：优先显示**最近一个完成步骤的实测速率**（tokens ÷ 流式时长），下面一行把这一步摊开写全：速率 · 耗时 · in·out·think·cache 令牌。没有单步速率时显示按 token 增量测算的实时估算值。
+- **Steps 在最上面**：最近 40 步的速率柱状图 + **最新 4 步**明细（时间 / 实测速率 / in·out·think·cache 令牌 / 时长），令牌与耗时均来自 agent 自己报的字段，速率由完整生成 token 数除以耗时计算。
+  - 明细**不含最新一步**——它在最上面的头条里，重复一遍没有意义。
+  - 柱状图里**最新的一根用头条的速率配色标出**（绿色=steady、蓝色=fast、金色=blazing…），一眼能找到头条对应的那一步。
+  - **鼠标悬停任意一根柱子**，弹出该步详情：时间、实测速率、in·out·think·cache 令牌、耗时、模型。
 - **焦点**（`focusSource`）：面板主体始终是**用户当前所在的那个会话**。Orca 没有「哪个 pane 被聚焦」的 API，所以用两个可得信号合成：`agents.list`（只返回**聚焦工作区**的 agents，按状态时刻倒序）限定范围，`agent.status.changed` 事件记录「刚被操作过」的 pane。两者按时间戳合并，活动最新的那个胜出——**仍在 working 的旧会话不会压过你刚切过去的会话**。
   - 切工作区：`agents.list` 的成员变了，面板随之切换，旧工作区的 pane 不再霸占。
   - 被 `agents.list` 点名的会话会**按 id 单独补查**（`opencodeSessions(db, extraIds)` 等），即使它比「最近 40 个会话」更旧也照样读到——否则老会话会因为 LIMIT 截断而查不到。
@@ -144,13 +164,14 @@ Orca session DB     $ORCA_USER_DATA_PATH/agent-session-domain.db（只读）
 
 ```
 orca-plugin.json          清单：worker + HTML 面板 + 事件 + 状态栏 + 11 项设置
+assets/                   插件页与 README 的图片：图标 / 封面 / 五张实拍截图
 src/worker.ts             轮询调度、合并、速度差分、焦点选择、状态栏
 src/protocol.ts           面板 ↔ worker 契约（MonitorSnapshot / StepStat / ModelUsage）
 src/panel.html            面板页面：主题化 CSS + 步骤柱状图骨架
 src/panel.ts              面板控制器：取数、就地更新、定价配置、主题跟随
 src/stats.ts              格式化 + 速率分档 + 按模型分组，可单测
 src/speed.ts              速度采样、写入间隙保持与超时归零，可单测
-src/panel-steps.ts        步骤柱状图 + 最近 8 步明细 HTML，可单测
+src/panel-steps.ts        步骤柱状图（最新一步标出）+ 最新 4 步明细 + 悬停详情 HTML，可单测
 src/pricing.ts            价格解析（官方本 + 覆盖值）与 API value 计算，可单测
 src/price-book.ts         生成物：models.dev 原厂挂牌价快照（勿手改）
 scripts/sync-prices.mjs   重新生成价格本：node scripts/sync-prices.mjs
@@ -186,7 +207,7 @@ src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```powershell
 orca plugin dev load .        # 加载为开发插件（一次审批）
 orca plugin dev watch .       # 修改即重载 + 日志
-orca plugin test .            # 55 个测试 / 8 个测试文件（worker、pricing、panel、stats、speed、数据源）
+orca plugin test .            # 59 个测试 / 8 个测试文件（worker、pricing、panel、stats、speed、数据源）
 orca plugin check .           # 校验清单与权限
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png
@@ -195,6 +216,22 @@ orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out sh
 > `orca plugin test` 的输出请重定向到文件再看（PowerShell 管道会缓冲到进程结束才输出）。
 > 改了插件源码后，Orca 会自动重载；若状态栏/请求报 `plugin is not enabled with current consent`，
 > 执行 `orca plugin enable local.agent-token-monitor` 或 `orca plugin restart local.agent-token-monitor`。
+
+## 插件页图片
+
+`orca-plugin.json` 的 `icon` / `cover` / `screenshots` 指向 `assets/`：
+
+| 文件 | 规格 | 内容 |
+| --- | --- | --- |
+| `assets/icon.png` | 256×256 | 插件图标：仪表盘 + 速率柱 |
+| `assets/cover.png` | 1600×1000 | 插件页封面：一句定位 + 面板实拍 |
+| `assets/screenshot-live.png` | 1280×800 | 实时会话（跟随当前 pane） |
+| `assets/screenshot-steps.png` | 1280×800 | 按步速率柱状图 + 最近 8 步 |
+| `assets/screenshot-models.png` | 1280×800 | 多模型分账 + 所有 agent |
+| `assets/screenshot-pricing.png` | 1280×800 | 定价配置（官方价 / 手填 / 导入导出） |
+| `assets/screenshot-light.png` | 1280×800 | 浅色主题 |
+
+尺寸是目录的硬门槛：图标 ≥128×128、封面 ≥800×500、截图 ≥1280×800，截图合计 ≤8MB、每张 ≤1.5MB。改完图要重跑 `orca plugin validate .`。截图全部是 Orca 里的**实拍**（`orca plugin shot`），不是效果图——重拍方法见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
 
 ## 扩展点
 

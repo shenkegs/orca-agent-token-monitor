@@ -80,12 +80,13 @@ orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out sh
 - `orca plugin validate .` 是上架 Orca 目录的唯一门槛，含义见 §8。
 - 手工回归：面板分别对 opencode / pi / omp 会话各切一遍；light / dark 主题各看一遍；定价表单打开 / 关闭；导入、导出各做一次。
 
+
 ## 7. 提交与文档规则
 
 - commit message：`feat: …` / `fix: …` / `docs: …` / `chore: …`，一句话说清用户可见的变化。
 - 行为变了：README（界面 / 数据来源 / 设置 / 文件结构）与 CHANGELOG **两份同步改**，不允许只改代码。
 - CHANGELOG 每条用户可见变更记一条，按版本归类为 新增 / 变更 / 修复 / 已知限制；长原因可链接 README，不复制正文。
-- 测试数量变了：README 开发命令一节里 `orca plugin test` 的数字（当前 55）同步更新。
+- 测试数量变了：README 开发命令一节里 `orca plugin test` 的数字（当前 59）同步更新。
 
 ## 8. 清单与目录限制（上架 Orca 目录的硬门槛）
 
@@ -96,6 +97,16 @@ orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out sh
 - 提交的**每个文件**都会进安装 contentHash 并复制给用户：开发产物（`.orca/`、`.superpowers/`、`node_modules/`）必须在 `.gitignore` 里，新出现的临时文件同样处理。
 - 新 capability / 更高 execution profile 会触发全部用户重新审批：发版说明必须写清，能不加就不加。
 
+## 9. 插件页（Orca 目录页）的说明与图片
+
+目录页只有三样东西：**清单里的 `description`**、**`icon` / `cover` / `screenshots`**、**README**。所以：
+
+- `description` 写两句完整的话：**测什么**（按步实测速率、统计格、成本）、**从哪读**（agent 自己的存储，不估算）、**覆盖谁**（opencode / pi / omp / Orca 追踪的 agent）。别写成一句标题。
+- 图片**只能是实拍**：`orca plugin shot local.agent-token-monitor --panel monitor --theme dark|light --out <file>` 取原始面板图（浅色主题要先最小化窗口，Orca 才会真的切主题）。**禁止**画效果图、拼数据、把空面板（0 t/s、没有步骤）当截图。
+- 原始图是面板自身的尺寸（窄侧栏约 400×716，宽约 1215×716）。合成到成品画布时**只允许缩小或 1:1**，放大就会糊。
+- 硬门槛（`orca plugin validate .` 会拒）：图标 ≥128×128 且 ≤256KB；封面 ≥800×500 且 ≤1MB；每张截图 ≥1280×800 且 ≤1.5MB，截图合计 ≤8MB；`alt` 必填且 ≤160 字符。
+- 面板 UI 变了（新增区块、改布局、换主题），**截图要一起重拍**——目录页挂着过期截图比没有更糟。
+
 ## 附：常用命令
 
 ```powershell
@@ -103,6 +114,7 @@ orca plugin dev load .          # 加载为开发插件（一次审批）
 orca plugin dev watch .         # 修改即重载 + 日志
 orca plugin test .              # 跑全部 *.test.ts
 orca plugin check .             # 校验清单与权限
+orca plugin validate .          # 目录上架门槛（含图片尺寸与 alt 文案）
 orca plugin shot local.agent-token-monitor --panel monitor --out shot.png
 orca plugin enable local.agent-token-monitor   # 报 "not enabled with current consent" 时
 orca plugin restart local.agent-token-monitor  # 重跑 worker 启动逻辑
