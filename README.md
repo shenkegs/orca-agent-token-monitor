@@ -112,7 +112,7 @@ Orca session DB     $ORCA_USER_DATA_PATH/agent-session-domain.db（只读）
 
 **只包含模型原厂自己的 API 价格**——OpenAI、Anthropic、Google、Moonshot/Kimi、DeepSeek、Mistral、智谱、MiniMax、StepFun、xAI、Meta、Cohere、阿里 Qwen、字节系等 20 家。第三方云与转售商（OpenRouter、Bedrock、Vertex、Azure、各类 coding plan / token plan）**一律不收**：它们卖别家模型时按自己的价卖，而「token 的价格」应该是模型原厂的定价。平台里挂的别家模型条目也按品牌词剔除（`alibaba-cn/deepseek-r1` 这种平台价不要，回落到 `deepseek/deepseek-r1` 的原厂价）。
 
-当前快照：**221 个模型 / 20 家厂商 / 25 KB**（日期标在 Pricing 区块标题旁）。
+当前快照：**219 个模型 / 20 家厂商 / 26 KB**（日期标在 Pricing 区块标题旁）。
 
 ### 价格匹配顺序
 
@@ -156,7 +156,7 @@ src/sources/omp.ts        omp JSONL 增量读取 + 会话聚合/steps/modelUsage
 src/sources/orca.ts       只读 Orca session DB，映射 Orca id → agent 原生 id
 src/stats.test.ts         格式化/分档/模型分组测试
 src/pricing.test.ts       定价解析与 API value 测试
-src/sources/sources.test.ts  三个源的 fixture 测试（含 steps）
+src/sources/sources.test.ts  Orca 映射 + 三个 agent 源的 fixture 测试（含 steps）
 src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```
 
@@ -179,7 +179,7 @@ src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```powershell
 orca plugin dev load .        # 加载为开发插件（一次审批）
 orca plugin dev watch .       # 修改即重载 + 日志
-orca plugin test .            # 31 个测试：worker×10、stats×4、定价×7、数据源×10
+orca plugin test .            # 32 个测试：worker×10、stats×4、定价×8、数据源×10
 orca plugin check .           # 校验清单与权限
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png

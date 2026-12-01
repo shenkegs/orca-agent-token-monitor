@@ -10,7 +10,7 @@ import {
 } from './pricing'
 
 test('the official book prices the makers own models', () => {
-  const claude = resolvePrice('anthropic/claude-sonnet-4-5')
+  const claude = resolvePrice('anthropic/claude-sonnet-4-6')
   assert.equal(claude.source, 'official')
   assert.equal(claude.rates?.input, 3)
   assert.equal(claude.rates?.output, 15)
@@ -47,6 +47,16 @@ test('a model id without its provider finds its maker price', () => {
   assert.equal(resolved.rates?.output, 0.6)
 })
 
+test('the CN StepFun id resolves to the maker published rate', () => {
+  const resolved = resolvePrice('stepfun-cn/step-5')
+  assert.equal(resolved.source, 'official')
+  assert.equal(resolved.key, 'stepfun/step-5')
+  assert.equal(resolved.rates?.input, 1.05043)
+  assert.equal(resolved.rates?.output, 3.00124)
+  assert.equal(resolved.rates?.cacheRead, 0.10504)
+  assert.equal(resolved.rates?.cacheWrite, 0)
+})
+
 test('the person own rates win over the official ones', () => {
   const overrides = {
     'minimax-cn/MiniMax-M3.1-Flash': { input: 0.5, output: 2, cacheRead: 0.05, cacheWrite: 0 }
@@ -55,7 +65,7 @@ test('the person own rates win over the official ones', () => {
   assert.equal(resolved.source, 'override')
   assert.equal(resolved.rates?.output, 2)
   // The official entry is untouched.
-  assert.equal(resolvePrice('anthropic/claude-sonnet-4-5', overrides).source, 'official')
+  assert.equal(resolvePrice('anthropic/claude-sonnet-4-6', overrides).source, 'official')
 })
 
 test('tokens are priced per 1M', () => {
@@ -72,7 +82,7 @@ test('tokens are priced per 1M', () => {
 test('a session is priced step by step, and unpriced models are named', () => {
   const value = apiValue([
     {
-      model: 'anthropic/claude-sonnet-4-5',
+      model: 'anthropic/claude-sonnet-4-6',
       input: 1_000_000,
       output: 100_000,
       reasoning: 0,
@@ -96,7 +106,7 @@ test('a session is priced step by step, and unpriced models are named', () => {
   const withOverride = apiValue(
     [
       {
-        model: 'anthropic/claude-sonnet-4-5',
+        model: 'anthropic/claude-sonnet-4-6',
         input: 1_000_000,
         output: 100_000,
         reasoning: 0,
@@ -140,8 +150,8 @@ test('a price book can be imported in either shape', () => {
 })
 
 test('the official prices can be searched', () => {
-  const hits = searchPrices('claude-sonnet-4-5', 5)
+  const hits = searchPrices('claude-sonnet-4-6', 5)
   assert.ok(hits.length > 0)
-  assert.ok(hits.every((hit) => hit.id.includes('claude-sonnet-4-5')))
+  assert.ok(hits.every((hit) => hit.id.includes('claude-sonnet-4-6')))
   assert.deepEqual(searchPrices('', 5), [])
 })

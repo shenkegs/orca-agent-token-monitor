@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### 修复
+
+- **Orca / 原生会话合并**：只读当前 Orca profile 的 `agent-session-domain.db`，把 Orca 为 pi、omp、opencode2 分配的会话 id 映射到 agent 原生 id。面板、手动选择与 resume 继续使用 Orca id，原生用量、模型、成本和步骤则正确合并，不再出现同一会话两行或焦点落到滞后 Host 行的问题。
+- **旧 Pi 会话补查**：`piSessions` 的 `extraIds` 现在匹配 JSONL 文件名尾部的 UUID，因此被 Orca 点名但不在最近 40 个文件里的会话也能读到。
+
+### 变更
+
+- 新增 `orcaSessionDbPath` 设置（默认使用当前 Orca profile）；数据库缺失、旧版本 Orca 或记录异常时安全回退。
+- 刷新 models.dev 原厂挂牌价快照（219 个模型 / 20 家厂商），新增 `stepfun/step-5`，`stepfun-cn/step-5` 可按裸模型 id 命中官方价。
+
 ## [0.5.0] - 2026-12-01
 
 首个公开版本。
