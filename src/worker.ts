@@ -28,6 +28,7 @@ const SPARK_SAMPLES = 24
 const SPARK_FLOOR = 4 // tokens/second under which the sparkline stays at its lowest glyph
 const IDLE_RECENT_MS = 60_000
 const STATUS_BAR_ID = 'live'
+const NATIVE_AGENTS = new Set(['opencode', 'pi', 'omp'])
 
 interface Sample {
   t: number
@@ -406,10 +407,16 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (pinnedSessionId !== null && !wanted.includes(pinnedSessionId)) {
       wanted.push(pinnedSessionId)
     }
-    const identityIds = [...new Set([...host.map((session) => session.sessionId), ...wanted])]
+    const nativeHostIds = host
+      .filter((session) => NATIVE_AGENTS.has(normalizeAgent(session.agent)))
+      .map((session) => session.sessionId)
+    const identityIds = [...new Set([...nativeHostIds, ...wanted])]
     const identities = await orcaSessionIdentities(
       settings.orcaSessionDbPath || defaultOrcaSessionDbPath(),
       identityIds
+    )
+    const identityByKey = new Map(
+      identities.map((identity) => [`${normalizeAgent(identity.agent)}:${identity.sessionId}`, identity])
     )
     const wantedSet = new Set(wanted)
     const nativeWanted = [
@@ -429,9 +436,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     for (const row of host) {
       const family = normalizeAgent(row.agent)
       const exactKey = `${family}:${row.sessionId}`
-      const identity = identities.find(
-        (candidate) => candidate.sessionId === row.sessionId && normalizeAgent(candidate.agent) === family
-      )
+      const identity = identityByKey.get(`${family}:${row.sessionId}`)
       const mappedKey = identity === undefined ? null : `${family}:${identity.nativeId}`
       const existingKey = mappedKey !== null && merged.has(mappedKey) ? mappedKey : exactKey
       const existing = merged.get(existingKey)
