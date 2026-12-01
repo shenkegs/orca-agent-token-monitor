@@ -281,6 +281,65 @@ test('pi transcript usage merges with the host row through the Orca id map', asy
   }
 })
 
+test('recent history rows merge through the Orca map even when no pane is listed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'atm-worker-pi-history-map-'))
+  const nativeId = '22222222-2222-4222-8222-222222222222'
+  const orcaId = 'orca-pi-history-session'
+  const sessionsDir = join(dir, 'sessions')
+  const folder = join(sessionsDir, '--P--My_Workspace-demo--')
+  mkdirSync(folder, { recursive: true })
+  const file = join(folder, `2026-12-01T11-00-00-000Z_${nativeId}.jsonl`)
+  const now = Date.now()
+  const lines = [
+    { type: 'session', version: 3, id: nativeId, cwd: 'P:/work' },
+    {
+      type: 'message',
+      timestamp: new Date(now - 1000).toISOString(),
+      message: { role: 'user', content: [{ type: 'text', text: 'History Pi title' }] }
+    },
+    {
+      type: 'message',
+      timestamp: new Date(now).toISOString(),
+      message: {
+        role: 'assistant',
+        model: 'stepfun-cn/step-5',
+        usage: { input: 30, output: 20, cacheRead: 0, cacheWrite: 0, totalTokens: 50, cost: { total: 0.001 } }
+      }
+    }
+  ]
+  writeFileSync(file, `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`)
+  const orcaDb = join(dir, 'agent-session-domain.db')
+  writeOrcaDb(orcaDb, [
+    {
+      sessionId: orcaId,
+      recordJson: JSON.stringify({ provider: 'pi', providerHandleChain: [{ handle: { nativeId: file } }] })
+    }
+  ])
+  const host = mockHost({
+    capabilities: ['history:read', 'agent:read', 'settings:own'],
+    settings: { ...NO_SOURCES, piSessionsDir: sessionsDir, orcaSessionDbPath: orcaDb },
+    results: {
+      'agent.listSessions': history([
+        session({ sessionId: orcaId, agent: 'pi', title: 'Host history title', totalTokens: 999, messageCount: 99 })
+      ]),
+      'agents.list': { agents: [] }
+    }
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    const snap = (await worker.request('monitor.refresh')).snapshot
+    assert.equal(snap?.sessionCount, 1, 'history native and host rows are one session')
+    assert.equal(snap?.focused?.sessionId, orcaId)
+    assert.equal(snap?.focused?.nativeSessionId, nativeId)
+    assert.equal(snap?.focused?.title, 'History Pi title')
+    assert.equal(snap?.focused?.totalTokens, 50)
+    assert.equal(snap?.focusSource, 'recent')
+  } finally {
+    await worker.deactivate()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('opencode steps merge by native id while the panel keeps the Orca id', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'atm-worker-opencode-map-'))
   const nativeId = 'ses_native'

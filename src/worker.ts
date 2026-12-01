@@ -406,11 +406,18 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (pinnedSessionId !== null && !wanted.includes(pinnedSessionId)) {
       wanted.push(pinnedSessionId)
     }
+    const identityIds = [...new Set([...host.map((session) => session.sessionId), ...wanted])]
     const identities = await orcaSessionIdentities(
       settings.orcaSessionDbPath || defaultOrcaSessionDbPath(),
-      wanted
+      identityIds
     )
-    const nativeWanted = [...wanted, ...identities.map((identity) => identity.nativeId)]
+    const wantedSet = new Set(wanted)
+    const nativeWanted = [
+      ...wanted,
+      ...identities
+        .filter((identity) => wantedSet.has(identity.sessionId))
+        .map((identity) => identity.nativeId)
+    ]
     const native = await collectNative(settings, nativeWanted)
 
     // Native rows first, keyed by family and native id. Orca's own ids are different for pi,
