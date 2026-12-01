@@ -13,7 +13,7 @@
 // lists jump (new markup, lost scroll). What changes on every snapshot is patched in.
 import type { OrcaFrameApi } from 'orca/frame'
 import { PRICE_BOOK_RETRIEVED } from './price-book'
-import { formatCost, formatDuration, formatRate, formatTokens, modelUsage, tierOf } from './stats'
+import { formatCost, formatDuration, formatRate, formatTokens, headlineRate, modelUsage, tierOf } from './stats'
 import { apiValue, parsePriceBook, searchPrices, toPriceBook, type PriceRates } from './pricing'
 import type { AgentSessionStat, AgentSummary, MonitorSnapshot, StepStat } from './protocol'
 
@@ -370,7 +370,7 @@ function sessionShellHtml(snapshot: MonitorSnapshot, width: number): string {
   if (focused === null) {
     return overviewHtml(snapshot)
   }
-  const tier = tierOf(focused.lastStepRate ?? focused.speed)
+  const tier = tierOf(headlineRate(focused))
   const subtitle = [focused.model, focused.branch].filter((part) => typeof part === 'string' && part !== '').join(' · ')
   const facts = [
     ['Model', focused.model ?? 'unknown'],
@@ -387,7 +387,7 @@ function sessionShellHtml(snapshot: MonitorSnapshot, width: number): string {
         <div class="atm-status" id="atm-status"><i class="atm-dot" id="atm-dot" data-state="${esc(focused.state)}"></i>${esc(STATE_LABEL[focused.state])}</div>
       </header>
       <section class="atm-live" data-tier="${tier}" id="atm-live">
-        <div class="atm-speed-value"><b id="atm-speed">${esc(formatRate(focused.lastStepRate ?? 0))}</b><i>t/s</i></div>
+        <div class="atm-speed-value"><b id="atm-speed">${esc(formatRate(headlineRate(focused)))}</b><i>t/s</i></div>
         <div class="atm-title" id="atm-title">${esc(focused.title)}</div>
         <div class="atm-speed-note" id="atm-note"></div>
       </section>
@@ -475,13 +475,13 @@ function updateLive(): void {
   if (focused === null) {
     return
   }
-  const tier = tierOf(focused.lastStepRate ?? focused.speed)
+  const tier = tierOf(headlineRate(focused))
   document.getElementById('atm-live')?.setAttribute('data-tier', tier)
   document.getElementById('atm-head')?.setAttribute('data-tier', tier)
 
   const speed = document.getElementById('atm-speed')
   if (speed !== null) {
-    speed.textContent = formatRate(focused.lastStepRate ?? 0)
+    speed.textContent = formatRate(headlineRate(focused))
   }
   const title = document.getElementById('atm-title')
   if (title !== null) {
@@ -490,7 +490,7 @@ function updateLive(): void {
   const lastStep = snapshot.steps[snapshot.steps.length - 1] ?? null
   const subtitle = [focused.model, focused.branch].filter((part) => typeof part === 'string' && part !== '').join(' · ')
   const note = [
-    lastStep !== null ? 'last completed step' : null,
+    lastStep?.rate !== null && lastStep?.rate !== undefined ? 'last completed step' : 'live estimate',
     lastStep?.rate !== null && lastStep?.rate !== undefined ? `${formatRate(lastStep.rate)} t/s` : null,
     lastStep?.durationMs != null ? formatDuration(lastStep.durationMs) : null,
     focused.messageCount > 0 ? `${focused.messageCount} msgs` : null,

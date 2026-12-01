@@ -90,7 +90,7 @@ Orca session DB     $ORCA_USER_DATA_PATH/agent-session-domain.db（只读）
 ```
 
 - **统计口径**：opencode 的总量由**消息行实时聚合**（SQL `json_extract` 求和，2–6 ms），一轮对话进行中数字也在动；会话表列仅作无消息会话的后备。pi/omp 直接从 JSONL 的 assistant usage 求和；omp 增量读取新增字节，并重读固定宽度标题头。
-- **速度**：各源原生累计 token（opencode 用 output+reasoning，pi/omp 用 output）在 `speedWindowMs` 窗口内差分。omp 单步速率与 OMP 一致：`output * 1000 / duration`，不把 TTFT 从分母扣除。
+- **速度**：各源原生累计 token（opencode 用 output+reasoning，pi/omp 用 output）在 `speedWindowMs` 窗口内差分。pi/omp 的 usage 只在消息写入时更新，因此在两次写入之间保持最近一次实测速率，超过 `speedWindowMs` 没有新增 token 才归零；头条优先显示最近完成步骤的实测速率，没有单步速率时显示该实时估算值并标注 `live estimate`。omp 单步速率与 OMP 一致：`output * 1000 / duration`，不把 TTFT 从分母扣除。
 - **per-step**：只对焦点会话读取（opencode 消息级、pi usage 条目、omp assistant 消息），其他源为空时显示提示。
 - **多模型分账**：每步带模型名 → 面板给出「N models」展开表（步数、步占比/令牌占比、cache 命中率、平均速率、消耗）；只有一种模型时不显示。omp 的裸 model id 会补上 provider。
 - **TTFT / cache hit**：opencode 用消息级 firstToken-created，omp 用消息 `ttft`；pi 无时序时显示 —。
@@ -155,6 +155,7 @@ src/sources/pi.ts         pi JSONL 解析（mtime/size 缓存）+ steps/modelUsa
 src/sources/omp.ts        omp JSONL 增量读取 + 会话聚合/steps/modelUsage
 src/sources/orca.ts       只读 Orca session DB，映射 Orca id → agent 原生 id
 src/stats.test.ts         格式化/分档/模型分组测试
+src/speed.test.ts         速度采样、写入间隙保持与超时归零测试
 src/pricing.test.ts       定价解析与 API value 测试
 src/sources/sources.test.ts  Orca 映射 + 三个 agent 源的 fixture 测试（含 steps）
 src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
@@ -179,7 +180,7 @@ src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```powershell
 orca plugin dev load .        # 加载为开发插件（一次审批）
 orca plugin dev watch .       # 修改即重载 + 日志
-orca plugin test .            # 34 个测试：worker×12、stats×4、定价×8、数据源×10
+orca plugin test .            # 39 个测试：worker×12、stats×5、speed×4、定价×8、数据源×10
 orca plugin check .           # 校验清单与权限
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png

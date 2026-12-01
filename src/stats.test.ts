@@ -1,7 +1,7 @@
 // The numbers the panel shows: how they read, which tier a rate is in, and how a session's
 // usage splits per model.
 import { assert, test } from 'orca/testing'
-import { formatCost, formatDuration, formatRate, formatTokens, modelUsage, tierOf } from './stats'
+import { formatCost, formatDuration, formatRate, formatTokens, headlineRate, modelUsage, tierOf } from './stats'
 
 test('tiers follow the meter scale', () => {
   assert.equal(tierOf(0), 'slow')
@@ -33,6 +33,12 @@ test('numbers read the way a meter reads them', () => {
   assert.equal(formatDuration(850), '850ms')
   assert.equal(formatDuration(4200), '4.2s')
   assert.equal(formatDuration(90_000), '1.5m')
+})
+
+test('the headline uses the live speed when no completed step rate exists', () => {
+  assert.equal(headlineRate({ lastStepRate: null, speed: 42.5 }), 42.5)
+  assert.equal(headlineRate({ lastStepRate: 30, speed: 42.5 }), 30)
+  assert.equal(headlineRate({ lastStepRate: 0, speed: 42.5 }), 0)
 })
 
 test('steps are grouped per model with their share, cache hit and rate', () => {

@@ -61,6 +61,11 @@ export function formatRate(value: number | null | undefined): string {
   return '0'
 }
 
+/** The rate for the headline: a measured step rate when present, otherwise the live speed. */
+export function headlineRate(session: { lastStepRate?: number | null; speed: number }): number {
+  return session.lastStepRate ?? session.speed
+}
+
 export function formatCost(value: number | null | undefined): string {
   const n = value ?? 0
   if (n === 0) {

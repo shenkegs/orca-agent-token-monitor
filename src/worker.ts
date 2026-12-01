@@ -22,6 +22,8 @@ import { opencodeSessions, opencodeSteps, opencodeModelUsage, defaultOpencodeDbP
 import { piSessions, piSteps, piModelUsage, defaultPiSessionsDir, canonicalPiSessionId } from './sources/pi'
 import type { ModelUsage, RawSession } from './sources/types'
 import { normalizeAgent } from './sources/types'
+import { headlineRate } from './stats'
+import { createSpeedTracker, pushSample, type SpeedTracker } from './speed'
 
 const SPARKS = ' ▁▂▃▄▅▆▇█'
 const SPARK_SAMPLES = 24
@@ -30,13 +32,8 @@ const IDLE_RECENT_MS = 60_000
 const STATUS_BAR_ID = 'live'
 const NATIVE_AGENTS = new Set(['opencode', 'pi', 'omp'])
 
-interface Sample {
-  t: number
-  generated: number
-}
-
 interface Track {
-  samples: Sample[]
+  speed: SpeedTracker
   sparks: number[]
 }
 
@@ -124,28 +121,6 @@ async function readSettings(orca: OrcaWorkerApi): Promise<Settings> {
     ompSessionsDir: pathSetting(ompDir),
     orcaSessionDbPath: pathSetting(orcaDb)
   }
-}
-
-/** Adds a sample and answers the tokens/second over the newest pre-window baseline. */
-function pushSample(track: Track, generated: number, now: number, windowMs: number): number {
-  track.samples.push({ t: now, generated })
-  const cutoff = now - windowMs
-  while (track.samples.length > 2) {
-    const second = track.samples[1]
-    if (second === undefined || second.t >= cutoff) {
-      break
-    }
-    track.samples.shift()
-  }
-  const first = track.samples[0]
-  const last = track.samples[track.samples.length - 1]
-  if (track.samples.length < 2 || first === undefined || last === undefined) {
-    return 0
-  }
-  const seconds = (last.t - first.t) / 1000
-  return last.generated > first.generated && seconds > 0
-    ? (last.generated - first.generated) / seconds
-    : 0
 }
 
 function sparkline(sparks: readonly number[]): string {
@@ -475,10 +450,10 @@ export default function activate(orca: OrcaWorkerApi): void {
     for (const [key, row] of merged) {
       let track = tracks.get(key)
       if (track === undefined) {
-        track = { samples: [], sparks: [] }
+        track = { speed: createSpeedTracker(), sparks: [] }
         tracks.set(key, track)
       }
-      const speed = pushSample(track, row.generatedTokens, now, settings.speedWindowMs)
+      const speed = pushSample(track.speed, row.generatedTokens, now, settings.speedWindowMs)
       track.sparks.push(speed)
       if (track.sparks.length > SPARK_SAMPLES) {
         track.sparks.shift()
@@ -574,8 +549,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     if (settings.showStatusBar) {
       const live = snapshot
-      const headline = focused !== null && (focused.lastStepRate ?? 0) > 0
-        ? `${displayAgent(focused.agent)} ${formatSpeed(focused.lastStepRate ?? 0)}`
+      const focusedRate = focused === null ? 0 : headlineRate(focused)
+      const headline = focused !== null && focusedRate > 0
+        ? `${displayAgent(focused.agent)} ${formatSpeed(focusedRate)}`
         : null
       const text = headline ?? (live.totalSpeed > 0 ? formatSpeed(live.totalSpeed) : '0 t/s')
       const tooltip =
