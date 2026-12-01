@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-token-monitor",
   "name": "Agent Token Monitor",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "license": "MIT",
   "description": "Live tokens/second for the current Orca agent session — opencode, pi, omp or any agent Orca tracks — with per-step rates, token breakdowns and list-price costing you can configure.",
   "engines": {
