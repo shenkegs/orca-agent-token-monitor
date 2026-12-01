@@ -8,7 +8,7 @@ import { assert, test } from 'orca/testing'
 import { ompModelUsage, ompSessions, ompSteps } from './omp'
 import { orcaSessionIdentities } from './orca'
 import { opencodeSessions, opencodeSteps } from './opencode'
-import { piSessions, piSteps } from './pi'
+import { piSessions, piSteps, piModelUsage } from './pi'
 
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), 'atm-sources-'))
@@ -87,6 +87,60 @@ test('pi: sums per-message usage from a transcript', async () => {
     assert.equal(steps[1]!.output, 60)
     assert.equal(steps[0]!.model, 'u-plan/u2-flash')
     assert.equal(steps[1]!.rate, null, 'the transcript has no stream timing')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('pi: keeps every step and separates reasoning from output', async () => {
+  const dir = tempDir()
+  try {
+    const folder = join(dir, '--P--My_Workspace-demo--')
+    mkdirSync(folder, { recursive: true })
+    const lines = [
+      {
+        type: 'message',
+        timestamp: '2026-11-20T10:00:00.000Z',
+        message: { role: 'user', content: [{ type: 'text', text: 'Many steps' }] }
+      },
+      ...Array.from({ length: 35 }, (_, index) => ({
+        type: 'message',
+        timestamp: new Date(Date.parse('2026-11-20T10:00:01.000Z') + index * 1000).toISOString(),
+        message: {
+          role: 'assistant',
+          model: 'u-plan/u2-flash',
+          usage: {
+            input: 10,
+            output: 20,
+            reasoning: 5,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 30
+          }
+        }
+      }))
+    ]
+    writeFileSync(
+      join(folder, '2026-11-20T10-00-00-000Z_11111111-1111-4111-8111-111111111111.jsonl'),
+      lines.map((line) => JSON.stringify(line)).join('\n')
+    )
+
+    const rows = await piSessions(dir)
+    const row = rows[0]!
+    assert.equal(row.outputTokens, 35 * 15, 'reasoning is split out of pi output')
+    assert.equal(row.reasoningTokens, 35 * 5)
+    assert.equal(row.generatedTokens, 35 * 20, 'speed still counts all generated tokens')
+    assert.equal(row.totalTokens, 35 * 30, 'splitting reasoning does not change consumed tokens')
+
+    const steps = await piSteps(row.file!)
+    assert.equal(steps.length, 35, 'the source keeps every assistant usage entry')
+    assert.equal(steps[0]!.output, 15)
+    assert.equal(steps[0]!.reasoning, 5)
+
+    const models = await piModelUsage(row.file!)
+    assert.equal(models[0]!.output, 35 * 15)
+    assert.equal(models[0]!.reasoning, 35 * 5)
+    assert.equal(models[0]!.steps, 35)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -222,6 +276,39 @@ test('opencode: a session outside the newest limit is still read when named', as
   }
 })
 
+test('opencode: keeps every finished step', async () => {
+  const dir = tempDir()
+  try {
+    const dbPath = join(dir, 'opencode.db')
+    const db = new DatabaseSync(dbPath)
+    try {
+      db.exec(`CREATE TABLE session_message (
+        id TEXT PRIMARY KEY, session_id TEXT NOT NULL, type TEXT NOT NULL,
+        seq INTEGER NOT NULL, data TEXT NOT NULL)`)
+      const insert = db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?)')
+      for (let index = 0; index < 35; index += 1) {
+        insert.run(
+          `m${index}`,
+          'ses_many',
+          'assistant',
+          index,
+          JSON.stringify({
+            time: { created: index * 1000, streamed: index * 1000 + 100, completed: index * 1000 + 200 },
+            tokens: { input: 10, output: 20, reasoning: 5, cache: { read: 0, write: 0 } },
+            model: { id: 'u-plan/u2-flash' }
+          })
+        )
+      }
+    } finally {
+      db.close()
+    }
+    const steps = await opencodeSteps(dbPath, 'ses_many')
+    assert.equal(steps.length, 35, 'the source keeps every finished assistant message')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('omp: reads a session transcript for usage, steps and models', async () => {
   const dir = tempDir()
   try {
@@ -326,6 +413,43 @@ test('omp: reads a session transcript for usage, steps and models', async () => 
     assert.equal(models[0]!.output, 200)
     assert.equal(models[0]!.reasoning, 30)
     assert.equal(models[0]!.steps, 2)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('omp: keeps every step', async () => {
+  const dir = tempDir()
+  try {
+    const folder = join(dir, '--P--My_Workspace-demo--')
+    mkdirSync(folder, { recursive: true })
+    const path = join(folder, '2026-11-30T10-00-00-000Z_11111111-1111-4111-8111-111111111111.jsonl')
+    const lines = [
+      { type: 'title', v: 1, title: 'Many steps', updatedAt: '2026-11-30T10:00:00.000Z' },
+      { type: 'session', version: 3, id: '11111111-1111-4111-8111-111111111111', cwd: 'P:/work' },
+      ...Array.from({ length: 35 }, (_, index) => ({
+        type: 'message',
+        timestamp: new Date(Date.parse('2026-11-30T10:00:01.000Z') + index * 1000).toISOString(),
+        message: {
+          role: 'assistant',
+          provider: 'acme',
+          model: 'gpt-x',
+          duration: 100,
+          usage: {
+            input: 10,
+            output: 20,
+            reasoningTokens: 5,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 35,
+            cost: { total: 0.01 }
+          }
+        }
+      }))
+    ]
+    writeFileSync(path, lines.map((line) => JSON.stringify(line)).join('\n'))
+    const steps = await ompSteps(path)
+    assert.equal(steps.length, 35, 'the source keeps every assistant usage entry')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

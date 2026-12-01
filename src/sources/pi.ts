@@ -35,6 +35,7 @@ const cache = new Map<string, Cached>()
 interface UsageBlock {
   input?: number
   output?: number
+  reasoning?: number
   cacheRead?: number
   cacheWrite?: number
   totalTokens?: number
@@ -81,6 +82,12 @@ function parseLines(text: string): TranscriptLine[] {
   return lines
 }
 
+function splitPiOutput(usage: UsageBlock): { output: number; reasoning: number } {
+  const generated = Number(usage.output ?? 0)
+  const reasoning = Math.min(generated, Math.max(0, Number(usage.reasoning ?? 0)))
+  return { output: generated - reasoning, reasoning }
+}
+
 function parseTranscript(lines: TranscriptLine[], filePath: string, mtimeMs: number): RawSession | null {
   const sessionId = piSessionIdFromPath(filePath)
   if (sessionId === null) {
@@ -91,6 +98,7 @@ function parseTranscript(lines: TranscriptLine[], filePath: string, mtimeMs: num
   }
   let input = 0
   let output = 0
+  let reasoning = 0
   let cacheRead = 0
   let cacheWrite = 0
   let messages = 0
@@ -112,8 +120,10 @@ function parseTranscript(lines: TranscriptLine[], filePath: string, mtimeMs: num
     if (message?.role === 'assistant') {
       const usage = message.usage
       if (usage !== undefined) {
+        const split = splitPiOutput(usage)
         input += Number(usage.input ?? 0)
-        output += Number(usage.output ?? 0)
+        output += split.output
+        reasoning += split.reasoning
         cacheRead += Number(usage.cacheRead ?? 0)
         cacheWrite += Number(usage.cacheWrite ?? 0)
         cost += Number(usage.cost?.total ?? 0)
@@ -133,11 +143,11 @@ function parseTranscript(lines: TranscriptLine[], filePath: string, mtimeMs: num
     model,
     inputTokens: input,
     outputTokens: output,
-    reasoningTokens: 0,
+    reasoningTokens: reasoning,
     cacheReadTokens: cacheRead,
     cacheWriteTokens: cacheWrite,
-    totalTokens: input + output + cacheRead + cacheWrite,
-    generatedTokens: output,
+    totalTokens: input + output + reasoning + cacheRead + cacheWrite,
+    generatedTokens: output + reasoning,
     messages,
     updatedAt,
     cost: cost > 0 ? cost : null,
@@ -219,7 +229,7 @@ export async function piSessions(
 }
 
 /** The focused transcript's finished steps, oldest first (assistant usage entries). */
-export async function piSteps(filePath: string, limit = 30): Promise<StepStat[]> {
+export async function piSteps(filePath: string, limit = Number.POSITIVE_INFINITY): Promise<StepStat[]> {
   if (!existsSync(filePath)) {
     return []
   }
@@ -239,11 +249,12 @@ export async function piSteps(filePath: string, limit = 30): Promise<StepStat[]>
       continue
     }
     const at = typeof line.timestamp === 'string' ? Date.parse(line.timestamp) : Number.NaN
+    const split = splitPiOutput(usage)
     steps.push({
       at: Number.isFinite(at) ? at : 0,
       input: Number(usage.input ?? 0),
-      output: Number(usage.output ?? 0),
-      reasoning: 0,
+      output: split.output,
+      reasoning: split.reasoning,
       cacheRead: Number(usage.cacheRead ?? 0),
       cacheWrite: Number(usage.cacheWrite ?? 0),
       model: typeof line.message.model === 'string' ? line.message.model : null,
@@ -253,7 +264,7 @@ export async function piSteps(filePath: string, limit = 30): Promise<StepStat[]>
       cost: typeof usage.cost?.total === 'number' ? usage.cost.total : null
     })
   }
-  return steps.slice(-limit)
+  return Number.isFinite(limit) ? steps.slice(-limit) : steps
 }
 
 /** A transcript's whole token usage, per model that answered it. */
@@ -286,7 +297,9 @@ export async function piModelUsage(filePath: string): Promise<ModelUsage[]> {
       groups.set(model, row)
     }
     row.input += Number(usage.input ?? 0)
-    row.output += Number(usage.output ?? 0)
+    const split = splitPiOutput(usage)
+    row.output += split.output
+    row.reasoning += split.reasoning
     row.cacheRead += Number(usage.cacheRead ?? 0)
     row.cacheWrite += Number(usage.cacheWrite ?? 0)
     row.steps += 1

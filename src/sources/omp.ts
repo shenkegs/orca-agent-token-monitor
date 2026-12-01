@@ -16,8 +16,6 @@ import type { ModelUsage, RawSession } from './types'
 const MAX_FILES = 40
 const MAX_LINE = 512 * 1024
 const RECENT_MS = 15_000
-/** Steps kept per session: the panel draws the last 40 bars and the last 8 rows. */
-const STEP_LIMIT = 200
 /** The title slot sits at the head of the file and is rewritten in place. */
 const HEAD_BYTES = 512
 /** Bytes compared on every poll to notice a transcript that was rewritten, not appended. */
@@ -252,9 +250,6 @@ function handleRecord(state: FileState, parsed: TranscriptLine): void {
     ttftMs: num(message.ttft) > 0 ? num(message.ttft) : null,
     cost: cost > 0 ? cost : null
   })
-  if (state.steps.length > STEP_LIMIT) {
-    state.steps.splice(0, state.steps.length - STEP_LIMIT)
-  }
   const key = model ?? 'unknown'
   let row = state.models.get(key)
   if (row === undefined) {
@@ -440,12 +435,12 @@ export async function ompSessions(
 }
 
 /** A session's finished turns, oldest first. */
-export async function ompSteps(filePath: string, limit = 30): Promise<StepStat[]> {
+export async function ompSteps(filePath: string, limit = Number.POSITIVE_INFINITY): Promise<StepStat[]> {
   const state = refresh(filePath)
   if (state === null) {
     return []
   }
-  return state.steps.slice(-limit)
+  return Number.isFinite(limit) ? state.steps.slice(-limit) : [...state.steps]
 }
 
 /** A session's whole usage, per model that answered it. */

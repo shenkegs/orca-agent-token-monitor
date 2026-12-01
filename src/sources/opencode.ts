@@ -242,7 +242,11 @@ export async function opencodeSessions(dbPath: string, extraIds: readonly string
 }
 
 /** The focused session's finished steps, oldest first (assistant messages with usage). */
-export async function opencodeSteps(dbPath: string, sessionId: string, limit = 30): Promise<StepStat[]> {
+export async function opencodeSteps(
+  dbPath: string,
+  sessionId: string,
+  limit = Number.POSITIVE_INFINITY
+): Promise<StepStat[]> {
   if (!existsSync(dbPath)) {
     return []
   }
@@ -250,12 +254,14 @@ export async function opencodeSteps(dbPath: string, sessionId: string, limit = 3
   if (db === null) {
     return []
   }
+  const maxSteps = Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : null
+  const sqlLimit = maxSteps === null ? '' : `LIMIT ${Math.min(200, maxSteps * 2)}`
   try {
     const rows = db
       .prepare(
         `SELECT data FROM session_message
          WHERE session_id = ? AND type = 'assistant'
-         ORDER BY seq DESC LIMIT ${Math.min(200, limit * 2)}`
+         ORDER BY seq DESC ${sqlLimit}`
       )
       .all(sessionId) as { data: string }[]
     const steps: StepStat[] = []
@@ -292,7 +298,7 @@ export async function opencodeSteps(dbPath: string, sessionId: string, limit = 3
         ttftMs: time?.firstToken !== undefined ? time.firstToken - created : null,
         cost: typeof data.cost === 'number' ? data.cost : null
       })
-      if (steps.length >= limit) {
+      if (maxSteps !== null && steps.length >= maxSteps) {
         break
       }
     }
