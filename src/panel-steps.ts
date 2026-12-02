@@ -55,9 +55,18 @@ export function stepsHtml(steps: readonly StepStat[], width: number, tier = ''):
     .map((step, index) => {
       const height = stepPeak > 0 ? Math.max(2, ((step.rate ?? 0) / stepPeak) * STEP_CHART_HEIGHT) : 2
       const x = index * slot + (slot - barWidth) / 2
+      const y = STEP_CHART_HEIGHT - height
       const last = index === shown.length - 1
       const className = last ? 'atm-step-bar atm-step-bar--last' : 'atm-step-bar'
-      return `<rect class="${className}" x="${Math.round(x * 100) / 100}" y="${Math.round((STEP_CHART_HEIGHT - height) * 100) / 100}" width="${Math.round(barWidth * 100) / 100}" height="${Math.round(height * 100) / 100}" rx="1" ${tipAttrs(step)} />`
+      const slotX = Math.round((index * slot) * 100) / 100
+      const slotWidth = Math.round(slot * 100) / 100
+      // One group per step: the column of light behind the bar, an invisible rect over the
+      // whole slot (so the pointer does not have to hit the thin bar) and the bar itself.
+      return `<g class="atm-step" ${tipAttrs(step)}>
+        <rect class="atm-step-glow" x="${slotX}" y="${Math.round((y - 4) * 100) / 100}" width="${slotWidth}" height="${Math.round((height + 4) * 100) / 100}" rx="2" />
+        <rect class="atm-step-hit" x="${slotX}" y="0" width="${slotWidth}" height="${STEP_CHART_HEIGHT}" />
+        <rect class="${className}" x="${Math.round(x * 100) / 100}" y="${Math.round(y * 100) / 100}" width="${Math.round(barWidth * 100) / 100}" height="${Math.round(height * 100) / 100}" rx="1" />
+      </g>`
     })
     .join('')
   // The newest step is the headline above, so the list starts one step further back.
@@ -82,7 +91,7 @@ export function stepsHtml(steps: readonly StepStat[], width: number, tier = ''):
         <span class="atm-block-meta">${steps.length} · avg ${avg !== null ? `${formatRate(avg)} t/s` : '—'} · peak ${peak !== null ? `${formatRate(peak)} t/s` : '—'}</span>
       </div>
       <div class="atm-steps-chart-wrap" id="atm-steps-chart-wrap" data-tier="${esc(tier)}">
-        <svg class="atm-steps-chart" width="${width}" height="${STEP_CHART_HEIGHT}" viewBox="0 0 ${width} ${STEP_CHART_HEIGHT}">${bars}</svg>
+        <svg class="atm-steps-chart" id="atm-steps-chart" width="${width}" height="${STEP_CHART_HEIGHT}" viewBox="0 0 ${width} ${STEP_CHART_HEIGHT}">${bars}</svg>
         <div class="atm-step-tip" id="atm-step-tip" hidden></div>
       </div>
       ${list}`

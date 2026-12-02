@@ -56,7 +56,7 @@ An Orca plugin that shows the **token speed and usage of the session you are in*
 - **Steps sit at the top**: a rate bar chart of the last 40 steps plus the **four newest steps** (time / measured rate / in·out·think·cache tokens / duration). The tokens and the durations are the agent's own fields; the rate is the full generated token count divided by the duration.
   - The list **leaves out the newest step** — it is already in the headline above, repeating it adds nothing.
   - The **newest bar is marked in the headline's rate colour** (green = steady, blue = fast, gold = blazing, …), so the step the headline refers to is easy to find.
-  - **Hover any bar** for that step in full: time, measured rate, in·out·think·cache tokens, duration and model.
+  - **Hover any bar** for that step in full: time, measured rate, in·out·think·cache tokens, duration and model. The hovered bar **pops out of the baseline** and lights up while its tip is open, and every step owns a whole column, so the pointer does not have to hit the thin bar.
 - **Focus** (`focusSource`): the panel always follows **the session you are currently in**. Orca has no API for "which pane is focused", so the plugin combines the two signals it can get: `agents.list` (which returns the agents of the **focused workspace** only, newest activity first) narrows the scope, and the `agent.status.changed` event marks the pane that was just touched. The two are merged by timestamp and the most recently active one wins — a session that is still working in another workspace cannot take the panel away from the one you just switched to.
   - Switching workspace: the members of `agents.list` change, the panel follows, and a pane in the old workspace stops holding on.
   - A session named by `agents.list` is **queried by id separately** (`opencodeSessions(db, extraIds)` and friends), even if it is older than "the 40 most recent sessions" — otherwise an old session would be cut off by the LIMIT.
@@ -173,7 +173,7 @@ src/panel.html            panel page: themed CSS + the step chart's skeleton
 src/panel.ts              panel controller: fetching, in-place updates, pricing config, theme following
 src/stats.ts              formatting + rate tiers + per-model grouping, unit-testable
 src/speed.ts              speed sampling, hold across write gaps, zero on timeout, unit-testable
-src/panel-steps.ts        step chart (newest bar marked) + the four newest steps + the hover tip, unit-testable
+src/panel-steps.ts        step chart (newest bar marked, every step its own hoverable column) + the four newest steps + the hover tip, unit-testable
 src/pricing.ts            price resolution (official book + overrides) and API value, unit-testable
 src/price-book.ts         generated: the models.dev first-party snapshot (do not edit by hand)
 scripts/sync-prices.mjs   regenerates the price book: node scripts/sync-prices.mjs
@@ -209,7 +209,7 @@ src/node-builtins.d.ts    a minimal declaration of Node's builtins (for tsc)
 ```powershell
 orca plugin dev load .        # load as a dev plugin (one approval)
 orca plugin dev watch .       # reload on change + logs
-orca plugin test .            # 59 tests in 8 test files (worker, pricing, panel, stats, speed, sources)
+orca plugin test .            # 60 tests in 8 test files (worker, pricing, panel, stats, speed, sources)
 orca plugin check .           # validate the manifest and the permissions
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png

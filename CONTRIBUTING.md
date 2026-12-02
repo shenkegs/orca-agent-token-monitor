@@ -89,7 +89,7 @@ orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out sh
 - **The documents are bilingual**: `README.md`, `CONTRIBUTING.md` and `CHANGELOG.md` are the English originals, and each has a Chinese twin (`README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, `CHANGELOG.zh-CN.md`). **All of them have to change**; changing only one of a pair means nothing changed. The pairs keep the same sections in the same order.
 - The plans and design notes under `docs/superpowers/` are **historical records**: they stay in the language they were written in and are not translated.
 - Every user-visible change gets an entry in the CHANGELOG, grouped by version into Added / Changed / Fixed / Known limitations; a long reason may link to the README instead of repeating it.
-- When the number of tests changes, the number in the "Development" section of both READMEs (`orca plugin test`, currently 59) is updated as well.
+- When the number of tests changes, the number in the "Development" section of both READMEs (`orca plugin test`, currently 60) is updated as well.
 
 ## 8. The manifest and the catalog's limits (the hard gate for the Orca catalog)
 

@@ -2,3 +2,6 @@ node_modules/
 .orca/
 .superpowers/
 snap*.json
+# One-off local captures and helper scripts from debugging the panel
+/*.ps1
+/*.png

@@ -497,6 +497,8 @@ function updateLive(): void {
     if (signature !== stepsSignature) {
       stepsSignature = signature
       steps.innerHTML = stepsHtml(snapshot.steps, chartWidth, tier)
+      // The bars are new elements now, so the highlighted one is handed over.
+      restoreStepHover()
     }
   }
 
@@ -840,37 +842,73 @@ function selectSession(sessionId: string | null): Promise<void> {
 // ---------------------------------------------------------------------------------------
 // The chart's hover tip: the step under the pointer, in full
 
-/** The tip over the chart's bars: the step under the pointer, in full. */
-function showStepTip(bar: Element | null): void {
+/** The step the pointer is on: its bar is highlighted and its tip is open. */
+let hoveredStep: Element | null = null
+/** Where the pointer was last seen, so a rebuilt chart can find the step under it again. */
+let pointerX = 0
+let pointerY = 0
+let pointerKnown = false
+
+/**
+ * The tip over the chart's bars: the step under the pointer, in full.
+ *
+ * The step is the group around the bar, so the tip and the highlight always describe the
+ * same step and can never disagree.
+ */
+function showStepTip(step: Element | null): void {
   const tip = element('atm-step-tip')
   if (tip === null) {
     return
   }
-  if (bar === null) {
+  if (step === null) {
     if (!tip.hidden) {
       tip.hidden = true
     }
+    hoveredStep?.classList.remove('atm-step--active')
+    hoveredStep = null
     return
   }
-  const time = bar.getAttribute('data-time') ?? ''
-  const rate = bar.getAttribute('data-rate') ?? ''
-  const tokens = bar.getAttribute('data-tokens') ?? ''
-  const duration = bar.getAttribute('data-duration') ?? ''
-  const model = bar.getAttribute('data-model') ?? ''
+  if (step === hoveredStep) {
+    return
+  }
+  const time = step.getAttribute('data-time') ?? ''
+  const rate = step.getAttribute('data-rate') ?? ''
+  const tokens = step.getAttribute('data-tokens') ?? ''
+  const duration = step.getAttribute('data-duration') ?? ''
+  const model = step.getAttribute('data-model') ?? ''
   tip.innerHTML = `<span class="atm-tip-line atm-tip-head">${esc(time)} · ${esc(rate)}</span>
       <span class="atm-tip-line atm-tip-body">${esc(tokens)}</span>
       <span class="atm-tip-line atm-tip-body atm-tip-dim">${esc(duration)}${model === '' ? '' : ` · ${esc(model)}`}</span>`
+  // Showing the tip again restarts its animation, so it pops in with the bar it belongs
+  // to. While it stays visible, sliding along the bars only swaps its content.
   tip.hidden = false
+  hoveredStep?.classList.remove('atm-step--active')
+  hoveredStep = step
+  step.classList.add('atm-step--active')
   const wrap = document.getElementById('atm-steps-chart-wrap')
   if (wrap === null) {
     return
   }
   const wrapBox = wrap.getBoundingClientRect()
-  const barBox = bar.getBoundingClientRect()
+  const barBox = (step.querySelector('.atm-step-bar') ?? step).getBoundingClientRect()
   const center = barBox.left - wrapBox.left + barBox.width / 2
-  const half = tip.offsetWidth / 2
+  // The exact width, so the tip never hangs over the edge of the chart.
+  const half = tip.getBoundingClientRect().width / 2
   const left = Math.min(Math.max(center, half), Math.max(half, wrapBox.width - half))
-  tip.style.left = `${Math.round(left)}px`
+  tip.style.left = `${left}px`
+}
+
+/**
+ * The step under the pointer, after the chart was rebuilt: the bars are new elements, so
+ * the highlight has to be handed to the one that is under the pointer now.
+ */
+function restoreStepHover(): void {
+  if (!pointerKnown) {
+    return
+  }
+  const under = document.elementFromPoint(pointerX, pointerY)
+  const step = under instanceof Element ? under.closest('.atm-step') : null
+  showStepTip(step)
 }
 
 // ---------------------------------------------------------------------------------------
@@ -993,7 +1031,10 @@ function start(): void {
     if (!(target instanceof Element)) {
       return
     }
-    showStepTip(target.closest('.atm-steps-chart rect'))
+    pointerX = event.clientX
+    pointerY = event.clientY
+    pointerKnown = true
+    showStepTip(target.closest('.atm-steps-chart .atm-step'))
   })
   document.addEventListener('change', (event) => {
     const target = event.target

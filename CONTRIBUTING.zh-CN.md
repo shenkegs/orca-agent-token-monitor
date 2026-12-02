@@ -90,7 +90,7 @@ orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out sh
 - **文档都是双语的**：`README.md`、`CONTRIBUTING.md`、`CHANGELOG.md` 是英文原文，各有一个中文孪生文档（`README.zh-CN.md`、`CONTRIBUTING.zh-CN.md`、`CHANGELOG.zh-CN.md`）。**每一对都要改**，只改其中一份等于没改；两边的章节顺序保持一致。
 - `docs/superpowers/` 下的计划与设计文档是**历史记录**：保留撰写时的语言，不再翻译。
 - CHANGELOG 每条用户可见变更记一条，按版本归类为 新增 / 变更 / 修复 / 已知限制；长原因可链接 README，不复制正文。
-- 测试数量变了：**两份 README** 开发命令一节里 `orca plugin test` 的数字（当前 59）同步更新。
+- 测试数量变了：**两份 README** 开发命令一节里 `orca plugin test` 的数字（当前 60）同步更新。
 
 ## 8. 清单与目录限制（上架 Orca 目录的硬门槛）
 

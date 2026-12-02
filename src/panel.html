@@ -424,17 +424,65 @@
         width: 100%;
         height: 36px;
         display: block;
+        /* The hovered bar pops a little above the chart, into the gap under the header. */
+        overflow: visible;
+      }
+      /* The column of light behind the bar the pointer is on: it rises out of the baseline
+         with it. It is the neutral foreground colour on purpose: the tier colour means
+         "the rate tier", and the hover must not be mistaken for it. */
+      .atm-step-glow {
+        fill: var(--orca-foreground);
+        opacity: 0;
+        pointer-events: none;
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+        transform: scaleY(0);
+        transition: transform 260ms cubic-bezier(0.3, 1.4, 0.45, 1), opacity 180ms ease;
+      }
+      .atm-step--active .atm-step-glow {
+        opacity: 0.16;
+        transform: scaleY(1);
+      }
+      /* The whole slot is the pointer target, so the thin bar is easy to hit. */
+      .atm-step-hit {
+        fill: transparent;
+        pointer-events: all;
       }
       .atm-steps-chart rect.atm-step-bar {
         fill: var(--orca-primary);
         opacity: 0.45;
+        pointer-events: none;
+        transform-box: fill-box;
+        transform-origin: 50% 100%;
+        transition: transform 240ms cubic-bezier(0.34, 1.4, 0.64, 1), fill 160ms ease, opacity 160ms ease;
       }
       /* The newest step: the one the headline above shows. */
       .atm-steps-chart rect.atm-step-bar--last {
         fill: var(--tier, var(--orca-primary));
         opacity: 1;
       }
-      /* The tip over a bar: that step in full. */
+      /* The bar under the pointer: it grows out of the baseline and lights up. */
+      .atm-steps-chart .atm-step--active .atm-step-bar {
+        fill: var(--orca-foreground);
+        opacity: 1;
+        transform: scaleY(1.12);
+      }
+      /* The newest bar keeps its tier colour even under the pointer: the colour marks the
+         headline's step and must not disappear while the pointer rests on it. */
+      .atm-steps-chart .atm-step--active rect.atm-step-bar--last {
+        fill: var(--tier, var(--orca-primary));
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .atm-step-glow,
+        .atm-steps-chart rect.atm-step-bar {
+          transition: none !important;
+        }
+        .atm-step-tip {
+          animation: none !important;
+        }
+      }
+      /* The tip over a bar: that step in full. It pops in when it appears and is cancelled
+         while it is hidden, so it plays with the bar it belongs to. */
       .atm-step-tip {
         position: absolute;
         bottom: calc(100% + 6px);
@@ -452,6 +500,17 @@
         font-size: 10.5px;
         line-height: 1.5;
         pointer-events: none;
+        animation: atm-tip-pop 200ms cubic-bezier(0.2, 0.9, 0.1, 1);
+      }
+      @keyframes atm-tip-pop {
+        from {
+          opacity: 0;
+          transform: translateX(-50%) translateY(4px);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(-50%) translateY(0);
+        }
       }
       .atm-tip-line {
         display: block;

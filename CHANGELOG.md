@@ -5,6 +5,17 @@
 All notable changes to Agent Token Monitor are recorded here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions follow [Semantic Versioning](https://semver.org/lang/en/).
 
+## [0.8.0] - 2026-12-02
+
+### Added
+
+- **The hovered step lights up**: hovering a bar in the step chart now pops it out of the baseline (it grows, takes the panel's foreground colour and gets a column of light behind it) at the same moment its tip appears. The highlight follows the pointer along the bars and is handed over to the right bar when the chart is rebuilt by a new step.
+- **A bigger hover target**: every step owns its whole column in the chart, not just the thin bar, so the details are easier to reach.
+
+### Changed
+
+- The hover highlight uses the **neutral foreground colour**, not the rate tier's colour: the tier colour means "the rate tier" and marks the newest step, so the pointer must not be mistaken for it. The newest bar keeps its tier colour even while the pointer rests on it.
+
 ## [0.7.2] - 2026-12-02
 
 ### Changed

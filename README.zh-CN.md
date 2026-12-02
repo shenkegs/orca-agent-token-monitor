@@ -56,7 +56,7 @@ Orca 插件：**当前会话**的 token 速度与用量。opencode、pi、omp、
 - **Steps 在最上面**：最近 40 步的速率柱状图 + **最新 4 步**明细（时间 / 实测速率 / in·out·think·cache 令牌 / 时长），令牌与耗时均来自 agent 自己报的字段，速率由完整生成 token 数除以耗时计算。
   - 明细**不含最新一步**——它在最上面的头条里，重复一遍没有意义。
   - 柱状图里**最新的一根用头条的速率配色标出**（绿色=steady、蓝色=fast、金色=blazing…），一眼能找到头条对应的那一步。
-  - **鼠标悬停任意一根柱子**，弹出该步详情：时间、实测速率、in·out·think·cache 令牌、耗时、模型。
+  - **鼠标悬停任意一根柱子**，弹出该步详情：时间、实测速率、in·out·think·cache 令牌、耗时、模型。悬停的柱子会**从基线弹出并发亮**，与详情提示同步；每一步占据图表里的整列，不必精确指到那根细柱。
 - **焦点**（`focusSource`）：面板主体始终是**用户当前所在的那个会话**。Orca 没有「哪个 pane 被聚焦」的 API，所以用两个可得信号合成：`agents.list`（只返回**聚焦工作区**的 agents，按状态时刻倒序）限定范围，`agent.status.changed` 事件记录「刚被操作过」的 pane。两者按时间戳合并，活动最新的那个胜出——**仍在 working 的旧会话不会压过你刚切过去的会话**。
   - 切工作区：`agents.list` 的成员变了，面板随之切换，旧工作区的 pane 不再霸占。
   - 被 `agents.list` 点名的会话会**按 id 单独补查**（`opencodeSessions(db, extraIds)` 等），即使它比「最近 40 个会话」更旧也照样读到——否则老会话会因为 LIMIT 截断而查不到。
@@ -173,7 +173,7 @@ src/panel.html            面板页面：主题化 CSS + 步骤柱状图骨架
 src/panel.ts              面板控制器：取数、就地更新、定价配置、主题跟随
 src/stats.ts              格式化 + 速率分档 + 按模型分组，可单测
 src/speed.ts              速度采样、写入间隙保持与超时归零，可单测
-src/panel-steps.ts        步骤柱状图（最新一步标出）+ 最新 4 步明细 + 悬停详情 HTML，可单测
+src/panel-steps.ts        步骤柱状图（最新一步标出，每一步独占一列可悬停）+ 最新 4 步明细 + 悬停详情 HTML，可单测
 src/pricing.ts            价格解析（官方本 + 覆盖值）与 API value 计算，可单测
 src/price-book.ts         生成物：models.dev 原厂挂牌价快照（勿手改）
 scripts/sync-prices.mjs   重新生成价格本：node scripts/sync-prices.mjs
@@ -209,7 +209,7 @@ src/node-builtins.d.ts    Node 内置模块极简声明（tsc 用）
 ```powershell
 orca plugin dev load .        # 加载为开发插件（一次审批）
 orca plugin dev watch .       # 修改即重载 + 日志
-orca plugin test .            # 59 个测试 / 8 个测试文件（worker、pricing、panel、stats、speed、数据源）
+orca plugin test .            # 60 个测试 / 8 个测试文件（worker、pricing、panel、stats、speed、数据源）
 orca plugin check .           # 校验清单与权限
 npx --yes --package typescript tsc -p .
 orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out shot.png
