@@ -85,12 +85,13 @@ orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out sh
 
 - commit message：`feat: …` / `fix: …` / `docs: …` / `chore: …`，一句话说清用户可见的变化。
 - 行为变了：README（界面 / 数据来源 / 设置 / 文件结构）与 CHANGELOG **两份同步改**，不允许只改代码。
+- **README 是双语的**：`README.md` = 英文（主文档，目录页的 “Read the README” 指向它），`README.zh-CN.md` = 中文。**两份都要改**，只改一份等于没改；两边结构一一对应，章节顺序保持一致。
 - CHANGELOG 每条用户可见变更记一条，按版本归类为 新增 / 变更 / 修复 / 已知限制；长原因可链接 README，不复制正文。
 - 测试数量变了：README 开发命令一节里 `orca plugin test` 的数字（当前 59）同步更新。
 
 ## 8. 清单与目录限制（上架 Orca 目录的硬门槛）
 
-- 上架方式：**公开 GitHub 仓库 + `orca-plugin` topic + 推送 `vX.Y.Z` tag**。目录机器校验通过后自动收录（通常 1 小时内），无人工审核表单。
+- 上架方式：**公开 GitHub 仓库 + `orca-plugin` topic + 推送 `vX.Y.Z` tag**。目录**机器校验**通过后进入 **人工 review**：orca.dev 上会显示 “Under review. An Orca maintainer is reviewing this version before it is listed”，审核通过才上架；已上架的旧版本一直可用，不受影响。
 - 会被拒：manifest format 1、无 license、二进制文件（可执行 / native module / 压缩包 / 符号链接）、与仓库 owner 不一致的 publisher、fork / 归档仓库 / 无 tag、收费功能。
 - 仓库硬限制：插件 ≤ 2,000 文件 / 50 MiB；panel entry ≤ 10 MiB；单个需 Orca 转译的 `.ts` / `.tsx` ≤ 1 MiB（超了拆文件或打包）。
 - `orca-plugin.json` 的 `id` 不能以 `orca-` 开头（保留给官方目录）；`publisher` 字段保持省略（`engines.orca` ≥ 1.4.246 即合法，当前 1.4.259）。

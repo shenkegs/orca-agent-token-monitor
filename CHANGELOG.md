@@ -3,6 +3,13 @@
 本文件记录 Agent Token Monitor 的每次发布变更。
 格式参照 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.7.1] - 2026-12-02
+
+### 变更
+
+- **README 双语**：`README.md` 改为英文主文档（目录页的 “Read the README” 指向它），原中文说明移到 `README.zh-CN.md`，两份互相链接、章节一一对应。
+- **修正上架说明**：目录新版本过了机器校验后还要**过 Orca 维护者的人工 review**，未通过时插件页显示 “Under review”，已上架的旧版本不受影响—— CONTRIBUTING §8 之前写的是「自动收录、无人工审核」，已改。
+
 ## [0.7.0] - 2026-12-01
 
 ### 新增
