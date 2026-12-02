@@ -243,5 +243,5 @@ The sizes are a hard requirement of the catalog: icon ≥128×128, cover ≥800�
 
 ## Changelog and development rules
 
-- Version changes: [CHANGELOG.md](./CHANGELOG.md)
-- Conventions and the release process: [CONTRIBUTING.md](./CONTRIBUTING.md)
+- Version changes: [CHANGELOG.md](./CHANGELOG.md) · [中文](./CHANGELOG.zh-CN.md)
+- Conventions and the release process: [CONTRIBUTING.md](./CONTRIBUTING.md) · [中文](./CONTRIBUTING.zh-CN.md)

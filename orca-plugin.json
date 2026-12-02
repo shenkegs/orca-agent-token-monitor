@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "agent-token-monitor",
   "name": "Agent Token Monitor",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "license": "MIT",
   "description": "Live tokens/second for the agent session you are in: measured per-step rates, IN/OUT/THINK/CACHE totals, TTFT and cost for OpenCode, pi, omp or any agent Orca tracks — read straight from the agent's own store, never estimated. Costs use each model's own published list price (models.dev), and you can search, override or import your own rates.",
   "author": {

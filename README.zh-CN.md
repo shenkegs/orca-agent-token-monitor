@@ -243,5 +243,5 @@ orca plugin shot local.agent-token-monitor --panel monitor --theme dark --out sh
 
 ## 更新日志与开发规则
 
-- 版本变更：[CHANGELOG.md](./CHANGELOG.md)
-- 开发约定与发布流程：[CONTRIBUTING.md](./CONTRIBUTING.md)
+- 版本变更：[CHANGELOG.zh-CN.md](./CHANGELOG.zh-CN.md) · [English](./CHANGELOG.md)
+- 开发约定与发布流程：[CONTRIBUTING.zh-CN.md](./CONTRIBUTING.zh-CN.md) · [English](./CONTRIBUTING.md)
